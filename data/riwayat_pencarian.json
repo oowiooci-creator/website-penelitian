@@ -1,0 +1,11 @@
+[
+ {
+  "tanggal": "2026-12-05 14:16",
+  "database": "OpenAlex",
+  "kueri": "(\"Islamic mutual fund*\" OR \"Sharia mutual fund*\" OR \"Islamic equity fund*\") AND (\"conventional\") AND (\"performance\" OR \"return\" OR \"risk-adjusted\") | cakupan: judul + abstrak | tahun: 2000-2026 | jenis: Artikel jurnal",
+  "hasil": 38,
+  "diimpor": 38,
+  "duplikat": 1,
+  "catatan": ""
+ }
+]

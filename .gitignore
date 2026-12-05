@@ -1,0 +1,13 @@
+# PDF jurnal: berukuran besar dan hak ciptanya milik penerbit
+papers/
+PDF Rapi/
+*.pdf
+
+# Teks lengkap hasil ekstrak PDF (isi artikel berhak cipta)
+data/teks/
+
+# File cadangan dan file sementara
+*.bak-*
+*.tmp
+__pycache__/
+~$*

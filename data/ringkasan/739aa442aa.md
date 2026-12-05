@@ -1,0 +1,4 @@
+## Abstrak
+Does mutual fund investment deter accounting fraud? Using a bivariate probit model, this study examines the relationship between mutual funds and accounting fraud between 2007 and 2014. We observed mutual fund investment has significantly higher levels of fraud detection, reducing firms' propensity to commit fraud. This validates Chinese regulators' efforts to develop mutual funds to address accounting fraud. Open-end mutual funds outperform closed-end mutual funds in detecting accounting fraud and reducing fraud commission; redeemable shares appear to discipline managers. This effect is moderated by state ownership of listed firms: mutual funds cannot effectively detect fraud in state-owned firms.
+
+_Ringkasan otomatis tanpa AI: abstrak asli dari PDF, data pustaka dari Crossref (DOI)._

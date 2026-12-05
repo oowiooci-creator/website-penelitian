@@ -1,0 +1,13 @@
+{
+  "judul_slr": "Kinerja Reksa Dana Syariah dibandingkan Reksa Dana Konvensional: Sebuah Systematic Literature Review",
+  "pertanyaan": "RQ1: Bagaimana kinerja reksa dana syariah dibandingkan reksa dana konvensional?\nRQ2: Faktor apa saja yang memengaruhi perbedaan kinerja tersebut (ukuran dana, biaya, kemampuan manajer, kondisi makroekonomi)?\nRQ3: Bagaimana kinerja keduanya pada masa krisis (krisis keuangan global 2008 dan pandemi COVID-19)?",
+  "database": "Scopus; ScienceDirect; Emerald Insight; Google Scholar",
+  "string": "(\"Islamic mutual fund*\" OR \"Sharia mutual fund*\" OR \"Islamic equity fund*\") AND (\"conventional\") AND (\"performance\" OR \"return\" OR \"risk-adjusted\")",
+  "rentang": "2000-2026",
+  "tanggal": "",
+  "inklusi": "- Artikel jurnal peer-reviewed dengan data empiris\n- Membandingkan reksa dana syariah dengan konvensional, atau membahas kinerja reksa dana syariah\n- Berbahasa Inggris atau Indonesia\n- Teks lengkap tersedia",
+  "eksklusi": "- Artikel review, editorial, buku, atau prosiding tanpa data empiris\n- Topik bukan reksa dana (misalnya hanya saham atau perbankan syariah)\n- Duplikat",
+  "n_identifikasi": "",
+  "n_duplikat": "",
+  "n_keluar_ja": ""
+}
