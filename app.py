@@ -311,6 +311,46 @@ def url_doi(doi):
     return "https://doi.org/" + doi
 
 
+NAMA_DIRI = {"islamic", "sharia", "shariah", "shari'ah", "malaysia", "malaysian", "malaysia's", "malaysia’s",
+             "indonesia", "indonesian", "pakistan", "pakistani", "saudi", "arabia", "gcc", "asia", "asian", "ghana",
+             "china", "china's", "chinese", "japan", "japanese", "europe", "european", "america", "american", "u.s.",
+             "gulf", "muslim", "bangladesh", "qatar", "kuwait", "uae", "emirates", "jakarta", "kuala", "lumpur",
+             "bursa", "morningstar", "bibit", "ipot", "fama", "french", "carhart", "sharpe", "treynor", "jensen",
+             "jensen's", "dow", "jones", "oic", "ojk", "covid-19", "covid", "sukuk", "takaful",
+             "january", "february", "march", "april", "june", "july", "august", "september",
+             "october", "november", "december"}
+
+
+def judul_apa(judul):
+    """Judul artikel dalam sentence case APA 7; nama diri dan akronim tetap kapital, 'covid-19' -> 'COVID-19'."""
+    kata = judul.split(" ")
+    panjang = [k for k in kata if len(re.sub(r"\W", "", k)) > 3]
+    title_case = panjang and sum(1 for k in panjang if k[:1].isupper()) / len(panjang) >= 0.6
+
+    def satu(k, awal):
+        inti = re.sub(r"^[^\w]+|[^\w'’.-]+$", "", k).lower()
+        if inti in ("covid-19", "covid"):
+            return re.sub(r"(?i)covid", "COVID", k)
+        if inti in NAMA_DIRI or inti.split("-")[0] in NAMA_DIRI:
+            return "-".join(b[:1].upper() + b[1:] if b.lower() in NAMA_DIRI else b for b in k.split("-"))
+        huruf = re.sub(r"[^A-Za-z]", "", k)
+        if len(huruf) >= 2 and huruf.isupper():          # akronim: DEA, NAB, ISSI
+            return k
+        if not title_case:
+            return k
+        k2 = k.lower()
+        if awal:
+            m = re.search(r"[a-z]", k2)
+            k2 = k2[:m.start()] + k2[m.start()].upper() + k2[m.start() + 1:] if m else k2
+        return k2
+
+    hasil, awal = [], True
+    for k in kata:
+        hasil.append(satu(k, awal))
+        awal = k.endswith((":", "?", "!")) or k == "-"
+    return " ".join(hasil)
+
+
 def apa(p, format_html=True):
     """Membuat satu entri daftar pustaka APA edisi 7."""
     def miring(t):
@@ -321,7 +361,7 @@ def apa(p, format_html=True):
 
     penulis = bersih(p.get("penulis")) or "Anonim"
     tahun = bersih(p.get("tahun")) or "t.t."
-    judul = bersih(p.get("judul")) or p["file"]
+    judul = judul_apa(bersih(p.get("judul"))) or p["file"]
     jenis = bersih(p.get("jenis")).lower()
     jurnal = bersih(p.get("jurnal"))
     volume, nomor = bersih(p.get("volume")), bersih(p.get("nomor"))
@@ -329,6 +369,7 @@ def apa(p, format_html=True):
     institusi = bersih(p.get("institusi"))
     doi = url_doi(bersih(p.get("doi")))
 
+    penulis = penulis if penulis.endswith(".") or penulis == "Anonim" else penulis + "."
     awal = f"{biasa(penulis)} ({biasa(tahun)}). "
     karya_akhir = {"skripsi": "Skripsi", "tesis": "Tesis", "disertasi": "Disertasi"}
     jenis_akhir = next((v for k, v in karya_akhir.items() if k in jenis), "")
@@ -2551,10 +2592,25 @@ def data_crossref(doi):
 
 
 # ---------------- folder "PDF Rapi" (salinan PDF dengan nama yang rapi) ----------------
+POLA_INISIAL = re.compile(r"^([A-Z][a-z]?\.\s*-?\s*)+$")
+
+
+def nama_belakang_penulis(penulis):
+    """'Akhmadi, Sanusi, F., & Dony' -> ['Akhmadi', 'Sanusi', 'Dony'] (nama tunggal tanpa inisial ikut dihitung)."""
+    orang = []
+    for b in (x.strip() for x in re.split(r",|&", penulis or "")):
+        if not b:
+            continue
+        if POLA_INISIAL.match(b) and orang and not orang[-1][1]:
+            orang[-1] = (orang[-1][0], b)
+        else:
+            orang.append((b, ""))
+    return [o[0] for o in orang]
+
+
 def label_penulis(penulis):
     """'Hasnie, S. S. A., Collazzo, P., & Gillani, A. A.' -> 'Hasnie dkk.'"""
-    orang = [o.strip() for o in re.split(r"\s*,?\s*&\s*|(?<=\.),\s*", penulis or "") if o.strip()]
-    belakang = [o.split(",")[0].strip() for o in orang if o.split(",")[0].strip()]
+    belakang = nama_belakang_penulis(penulis)
     if not belakang:
         return ""
     if len(belakang) == 1:
@@ -2896,164 +2952,393 @@ def daftar_sitasi(artikel):
     return "; ".join(sitasi(p) for p in sorted(artikel, key=lambda p: (str(p.get("tahun") or ""), p.get("penulis") or "")))
 
 
+RUJUKAN_METODE = [
+    ("Campbell", "Campbell, M., McKenzie, J. E., Sowden, A., Katikireddi, S. V., Brennan, S. E., Ellis, S., "
+     "Hartmann-Boyce, J., Ryan, R., Shepperd, S., Thomas, J., Welch, V., & Thomson, H. (2020). Synthesis without "
+     "meta-analysis (SWiM) in systematic reviews: Reporting guideline. <i>BMJ</i>, <i>368</i>, l6890. "
+     "https://doi.org/10.1136/bmj.l6890"),
+    ("McKenzie", "McKenzie, J. E., & Brennan, S. E. (2019). Synthesizing and presenting findings using other methods. "
+     "Dalam J. P. T. Higgins, J. Thomas, J. Chandler, M. Cumpston, T. Li, M. J. Page, & V. A. Welch (Ed.), "
+     "<i>Cochrane handbook for systematic reviews of interventions</i> (Edisi ke-2, hlm. 321&ndash;347). Wiley. "
+     "https://doi.org/10.1002/9781119536604.ch12"),
+    ("Page", "Page, M. J., McKenzie, J. E., Bossuyt, P. M., Boutron, I., Hoffmann, T. C., Mulrow, C. D., Shamseer, L., "
+     "Tetzlaff, J. M., Akl, E. A., Brennan, S. E., Chou, R., Glanville, J., Grimshaw, J. M., Hr&oacute;bjartsson, A., "
+     "Lalu, M. M., Li, T., Loder, E. W., Mayo-Wilson, E., McDonald, S., &hellip; Moher, D. (2021). The PRISMA 2020 "
+     "statement: An updated guideline for reporting systematic reviews. <i>BMJ</i>, <i>372</i>, n71. "
+     "https://doi.org/10.1136/bmj.n71"),
+]
+
+
+def persen(n, total):
+    return f"{n / total * 100:.1f}".replace(".", ",") if total else "0,0"
+
+
+def gabung_kata(daftar):
+    daftar = [x for x in daftar if x]
+    if len(daftar) <= 1:
+        return "".join(daftar)
+    return ", ".join(daftar[:-1]) + (", dan " if len(daftar) > 2 else " dan ") + daftar[-1]
+
+
+def nama_negara_teks(n):
+    m = re.match(r"^(\d+)\s+negara\s*(\((.*)\))?", n)
+    return f"satu studi lintas {m.group(1)} negara{' (' + m.group(3) + ')' if m.group(3) else ''}" if m else n
+
+
 def buat_draf(db):
-    e = lambda t: str(escape(t or "")).replace(chr(10), "<br>")
+    e = lambda t: str(escape(t or ""))
+
+    def daftar_html(teks, bernomor=False):
+        baris = [re.sub(r"^\s*([-*•]|\d+[.)])\s*", "", b).strip() for b in (teks or "").splitlines()]
+        baris = [b for b in baris if b]
+        if not baris:
+            return ""
+        tag = "ol" if bernomor else "ul"
+        return f"<{tag}>" + "".join(f"<li>{e(b)}</li>" for b in baris) + f"</{tag}>"
+
     prot = muat_protokol()
     pr = hitung_prisma(db, prot)
     v = vote_counting(db)
     masuk = v["masuk"]
+    komparatif = [p for p in masuk if p.get("arah") in WARNA_ARAH and p.get("arah") != "tidak"]
+    nonkomp = [p for p in masuk if p.get("arah") == "tidak"]
     riwayat = muat_riwayat()
+    rek = muat_rekaman()
     tahun = sorted(int(p["tahun"]) for p in masuk if str(p.get("tahun") or "").isdigit())
-    kual = {}
-    for p in masuk:
-        k = nilai_kualitas(p)[1] or "belum dinilai"
-        kual[k] = kual.get(k, 0) + 1
+    urut = lambda d: sorted(d, key=lambda p: (str(p.get("tahun") or ""), p.get("penulis") or ""))
+    no_tabel = iter(range(1, 50))
     o = []
     tambah = o.append
     tambah(f"<h1>{e(prot.get('judul_slr') or 'Systematic Literature Review')}</h1>")
-    tambah("<p class='catatan'>Draf dibuat otomatis oleh Website Penelitian pada "
-           f"{datetime.now():%d-%m-%Y %H:%M}. Periksa setiap angka dan kalimat sebelum dipakai; "
-           "teks di dalam [kurung siku] perlu Anda lengkapi.</p>")
 
-    # ---------------- METODE ----------------
+    # =========================== BAB III ===========================
     tambah("<h2>BAB III METODE PENELITIAN</h2>")
     tambah("<h3>3.1 Desain penelitian</h3>")
     tambah("<p>Penelitian ini menggunakan metode <i>systematic literature review</i> (SLR) yang dilaporkan mengikuti "
-           "pedoman PRISMA 2020 (Page dkk., 2021). " +
-           (f"Pertanyaan penelitian yang dijawab adalah: {e(prot.get('pertanyaan'))}" if prot.get("pertanyaan")
-            else "[Tuliskan pertanyaan penelitian.]") + "</p>")
+           "pedoman PRISMA 2020 (Page dkk., 2021). [Tambahkan 1&ndash;2 kalimat rasional mengapa SLR diperlukan.] "
+           "Fokus tinjauan dirumuskan dengan kerangka PICo: <i>Population</i> = reksa dana syariah; <i>Comparison</i> = "
+           "reksa dana konvensional; <i>Outcome</i> = kinerja (return disesuaikan risiko, alpha, efisiensi); "
+           "<i>Context</i> = periode normal dan krisis. [Sesuaikan bila perlu.]</p>")
+    if prot.get("pertanyaan"):
+        tambah("<p>Pertanyaan penelitian (<i>research question</i>, RQ) yang dijawab adalah:</p>" + daftar_html(prot["pertanyaan"]))
+    else:
+        tambah("<p>[Tuliskan pertanyaan penelitian.]</p>")
+    tambah("<p>[Sebutkan apakah protokol tinjauan diregistrasi (mis. di OSF atau PROSPERO). Jika tidak, nyatakan "
+           "terus terang.]</p>")
+
     tambah("<h3>3.2 Sumber data dan strategi pencarian</h3>")
     impor, rencana = sumber_database(prot)
     db_nama = impor or rencana
     tambah(f"<p>Pencarian literatur dilakukan pada basis data {e(db_nama) or '[nama database]'}"
-           f"{' dengan rentang tahun ' + e(prot.get('rentang')) if prot.get('rentang') else ''}"
-           f"{' pada ' + e(prot.get('tanggal')) if prot.get('tanggal') else ''}. "
-           "String pencarian yang digunakan adalah sebagai berikut:</p>")
+           f"{' dengan rentang tahun terbit ' + e(prot.get('rentang')) if prot.get('rentang') else ''}"
+           f"{'; pencarian terakhir dilakukan pada ' + e(prot.get('tanggal')) if prot.get('tanggal') else ''}. "
+           "[Jelaskan alasan pemilihan database dan rentang tahun.] String pencarian yang digunakan adalah:</p>")
     if prot.get("string"):
         tambah(f"<p class='kode'>{e(prot['string'])}</p>")
     if riwayat:
-        tambah("<p>Rincian setiap pencarian dicatat pada Tabel 3.1.</p><p><b>Tabel 3.1</b> Riwayat pencarian</p>"
+        t = next(no_tabel)
+        tambah(f"<p>Rincian setiap pencarian dicatat pada Tabel 3.{t}.</p><p><b>Tabel 3.{t}</b> Riwayat pencarian</p>"
                "<table><tr><th>Tanggal</th><th>Database</th><th>Kueri dan filter</th><th>Hasil</th><th>Diimpor</th></tr>")
         for r in riwayat:
             tambah(f"<tr><td>{e(r.get('tanggal'))}</td><td>{e(r.get('database'))}</td><td>{e(r.get('kueri'))}</td>"
                    f"<td>{r.get('hasil', '')}</td><td>{r.get('diimpor', '')}</td></tr>")
         tambah("</table>")
+    if pr["lain_identifikasi"]:
+        tambah(f"<p><b>Pencarian melalui metode lain.</b> Selain pencarian database, {pr['lain_identifikasi']} artikel "
+               "diperoleh melalui [sebutkan sumbernya: penelusuran manual di Google Scholar/Garuda/SINTA/situs jurnal, "
+               "penelusuran daftar pustaka (<i>backward snowballing</i>), atau sitasi ke depan (<i>forward citation</i>)], "
+               "dengan kata kunci [sebutkan] pada [tanggal].</p>")
+
     tambah("<h3>3.3 Kriteria inklusi dan eksklusi</h3>")
-    tambah("<p>Kriteria inklusi: " + (e(prot.get("inklusi")) or "[isi kriteria inklusi]") + "</p>")
-    tambah("<p>Kriteria eksklusi: " + (e(prot.get("eksklusi")) or "[isi kriteria eksklusi]") + "</p>")
+    tambah("<p>Kriteria inklusi:</p>" + (daftar_html(prot.get("inklusi"), True) or "<p>[isi kriteria inklusi]</p>"))
+    tambah("<p>Kriteria eksklusi:</p>" + (daftar_html(prot.get("eksklusi"), True) or "<p>[isi kriteria eksklusi]</p>"))
+
     tambah("<h3>3.4 Proses seleksi</h3>")
-    tambah("<p>Seleksi dilakukan dalam dua tahap. Pertama, judul dan abstrak setiap rekaman disaring terhadap kriteria "
-           "inklusi dan eksklusi setelah duplikat dihapus. Kedua, teks lengkap artikel yang lolos dibaca untuk "
-           "memastikan kelayakannya. Alur seleksi disajikan dalam diagram PRISMA (Gambar 4.1).</p>")
+    tambah("<p>Duplikat dihapus secara otomatis berdasarkan kecocokan DOI atau judul yang dinormalisasi, lalu diperiksa "
+           "ulang secara manual. Seleksi dilakukan dalam dua tahap: (1) judul dan abstrak setiap rekaman disaring "
+           "terhadap kriteria inklusi dan eksklusi; (2) teks lengkap artikel yang lolos dibaca untuk memastikan "
+           "kelayakannya. [Sebutkan jumlah penyaring, apakah bekerja independen, cara menyelesaikan perbedaan pendapat, "
+           "serta alat bantu yang dipakai (mis. aplikasi web pribadi untuk pencatatan skrining).] Alur seleksi "
+           "disajikan pada Gambar 4.1.</p>")
+
     tambah("<h3>3.5 Ekstraksi data</h3>")
+    label_ekstrak = [lbl[0].lower() + lbl[1:] for _, lbl in EKSTRAKSI]
     tambah("<p>Dari setiap artikel yang disertakan diekstraksi data berikut ke dalam matriks literatur: penulis dan "
-           "tahun, " + ", ".join(lbl.lower() for _, lbl in EKSTRAKSI) +
-           ", serta arah temuan perbandingan kinerja reksa dana syariah dan konvensional (syariah lebih baik, "
-           "tidak berbeda signifikan, konvensional lebih baik, campuran, atau tidak membandingkan langsung).</p>")
+           "tahun, " + ", ".join(label_ekstrak) + ", ukuran kinerja yang dipakai (mis. Sharpe, Treynor, Jensen alpha, "
+           "model multifaktor, efisiensi DEA), serta arah temuan perbandingan kinerja reksa dana syariah dan "
+           "konvensional. [Sebutkan siapa yang mengekstraksi, apakah formulir diuji coba lebih dulu, dan tindakan bila "
+           "data tidak dilaporkan (mis. ditulis &ldquo;tidak dilaporkan&rdquo;).]</p>")
+
     tambah("<h3>3.6 Penilaian kualitas</h3>")
-    tambah("<p>Kualitas metodologis setiap artikel dinilai dengan lima pertanyaan berikut. Setiap butir diberi skor "
-           "2 (ya), 1 (sebagian), atau 0 (tidak), sehingga skor total berkisar 0 sampai 10. Artikel dengan skor "
-           "8 sampai 10 dikategorikan berkualitas tinggi, 5 sampai 7 sedang, dan di bawah 5 rendah.</p><ol>")
+    tambah("<p>Kualitas metodologis setiap artikel dinilai dengan lima butir berikut [sebutkan sumber/adaptasi "
+           "instrumen, mis. kriteria kualitas Kitchenham &amp; Charters (2007) atau JBI Critical Appraisal Checklist]. "
+           "Setiap butir diberi skor 2 (ya), 1 (sebagian), atau 0 (tidak), sehingga skor total berkisar 0&ndash;10. "
+           "Artikel dengan skor 8&ndash;10 dikategorikan berkualitas tinggi, 5&ndash;7 sedang, dan di bawah 5 rendah "
+           "[jelaskan alasan ambang ini dan siapa penilainya].</p><ol>")
     for _, lbl in KUALITAS:
         tambah(f"<li>{e(lbl)}</li>")
     tambah("</ol>")
-    tambah("<h3>3.7 Sintesis data</h3>")
-    tambah("<p>Karena ukuran kinerja, periode, dan metode antarstudi beragam sehingga tidak memungkinkan meta-analisis, "
-           "temuan disintesis secara naratif dengan teknik <i>vote counting</i> berdasarkan arah efek, yaitu "
-           "menghitung jumlah studi yang menyimpulkan kinerja reksa dana syariah lebih baik, setara, atau lebih buruk "
-           "dibanding reksa dana konvensional, lalu dirinci menurut negara dan kondisi krisis.</p>")
 
-    # ---------------- HASIL ----------------
+    tambah("<h3>3.7 Sintesis data</h3>")
+    tambah("<p>Karena ukuran kinerja, periode, dan metode antarstudi beragam, meta-analisis tidak memungkinkan. "
+           "Temuan disintesis secara naratif dengan <i>vote counting</i> berdasarkan arah efek (McKenzie &amp; Brennan, "
+           "2019) dan dilaporkan mengikuti pedoman SWiM (Campbell dkk., 2020). Aturan klasifikasinya sebagai berikut:</p><ul>"
+           "<li><b>Syariah lebih baik</b> atau <b>konvensional lebih baik</b>: kesimpulan penulis dan mayoritas ukuran "
+           "kinerja yang diuji menunjukkan keunggulan satu jenis reksa dana;</li>"
+           "<li><b>Tidak berbeda signifikan</b>: tidak ada perbedaan yang signifikan secara statistik;</li>"
+           "<li><b>Campuran</b>: hasil berbeda antarukuran kinerja, antarkelompok dana, atau antarsubperiode;</li>"
+           "<li><b>Tidak membandingkan langsung</b>: studi hanya meneliti reksa dana syariah atau determinan kinerja; "
+           "studi ini dipakai untuk menjawab pertanyaan tentang faktor yang memengaruhi kinerja, bukan untuk vote counting.</li></ul>"
+           "<p>Persentase vote counting dihitung dari studi yang membandingkan secara langsung. Sebagai analisis "
+           "sensitivitas, vote counting diulang hanya pada studi berkualitas tinggi. Keterbatasan teknik ini adalah besar "
+           "efek dan signifikansi statistik tidak ikut diperhitungkan. [Tambahkan cara menilai bias pelaporan dan tingkat "
+           "kepastian bukti, atau nyatakan bahwa keduanya tidak dilakukan.]</p>")
+
+    # =========================== BAB IV ===========================
     tambah("<h2>BAB IV HASIL DAN PEMBAHASAN</h2>")
     tambah("<h3>4.1 Hasil seleksi studi</h3>")
-    al = lambda d: "; ".join(f"{e(a)} ({n})" for a, n in d) or "-"
+    al = lambda d: gabung_kata([f"{a[:1].lower() + a[1:]} ({n})" for a, n in d])
+    alasan_ja = {}
+    for r in rek:
+        if r.get("keputusan") == "keluar":
+            a = (r.get("alasan") or "tanpa alasan").strip()
+            alasan_ja[a] = alasan_ja.get(a, 0) + 1
+    ja_teks = f" dengan alasan {al(sorted(alasan_ja.items(), key=lambda x: -x[1]))}" if alasan_ja else ""
+    hasil_a = (f"{pr['keluar_ft_a']} dikeluarkan ({al(pr['alasan_a'])})" if pr["keluar_ft_a"]
+               else ("seluruhnya memenuhi kriteria" if pr["dinilai_a"] != 2 else "keduanya memenuhi kriteria"))
     tambah(f"<p>Pencarian pada database menghasilkan {pr['identifikasi']} rekaman. Setelah {pr['duplikat']} duplikat "
            f"dihapus, {pr['disaring']} rekaman disaring berdasarkan judul dan abstrak dan {pr['keluar_ja']} di antaranya "
-           f"dikeluarkan. Dari {pr['dicari']} laporan yang dicari, {pr['tidak_diperoleh']} tidak berhasil diperoleh "
-           f"teks lengkapnya, sehingga {pr['dinilai_a']} laporan dinilai kelayakannya; {pr['keluar_ft_a']} dikeluarkan "
-           f"({al(pr['alasan_a'])}).</p>")
+           f"dikeluarkan{ja_teks}. Dari {pr['dicari']} laporan yang dicari, {pr['tidak_diperoleh']} tidak berhasil "
+           f"diperoleh teks lengkapnya, sehingga {pr['dinilai_a']} laporan dinilai kelayakannya dan {hasil_a}.</p>")
     if pr["lain_identifikasi"]:
         ja_lain = f" dan {pr['lain_keluar_ja']} dikecualikan dari judul/abstrak" if pr["lain_keluar_ja"] else ""
-        tambah(f"<p>Selain itu, {pr['lain_identifikasi']} artikel diperoleh melalui metode lain (penelusuran manual dan "
-               f"unggahan PDF langsung). Setelah {pr['lain_duplikat']} duplikat dihapus{ja_lain}, "
-               f"{pr['lain_dinilai']} laporan dinilai kelayakannya dan {pr['lain_keluar_ft']} dikeluarkan "
-               f"({al(pr['lain_alasan'])}).</p>")
-    tambah(f"<p>Secara keseluruhan, {pr['masuk']} studi disertakan dalam sintesis "
-           f"({pr['masuk_a']} dari database dan {pr['masuk_b']} dari metode lain).</p>")
-    if pr["peringatan"]:
-        tambah("<p class='catatan'>Catatan untuk diperiksa: " + " ".join(e(x) for x in pr["peringatan"]) + "</p>")
-    tambah("<p>[Sisipkan Gambar 4.1 Diagram PRISMA, unduh dari bagian PRISMA di website.]</p>")
+        tambah(f"<p>Melalui metode lain diperoleh {pr['lain_identifikasi']} artikel. Setelah {pr['lain_duplikat']} "
+               f"duplikat dihapus{ja_lain}, {pr['lain_dinilai']} laporan dinilai kelayakannya dan {pr['lain_keluar_ft']} "
+               f"dikeluarkan ({al(pr['lain_alasan'])}).</p>")
+    tambah(f"<p>Secara keseluruhan, {pr['masuk']} studi disertakan dalam sintesis ({pr['masuk_a']} dari database dan "
+           f"{pr['masuk_b']} dari metode lain). Alur seleksi disajikan pada Gambar 4.1.</p>")
+    # Gambar 4.1 sebagai tabel (terbaca di Word tanpa gambar)
+    def sel(teks, n=None, tebal=False):
+        isi = e(teks) + (f"<br><b>(n = {n})</b>" if n is not None else "")
+        return f"<td class='prisma{' tebal' if tebal else ''}'>{isi}</td>"
+    kosong = "<td class='kosong'></td>"
+    lain = pr["lain_identifikasi"] > 0
+    al_list = lambda d: "".join(f"<br>&bull; {e(a)} (n = {n})" for a, n in d)
+    tambah("<p><b>Gambar 4.1</b> Diagram alur PRISMA 2020</p><table class='diagram'>")
+    tambah("<tr><th></th><th colspan='2'>Identifikasi melalui database dan register</th>"
+           + ("<th colspan='2'>Identifikasi melalui metode lain</th>" if lain else "") + "</tr>")
+    tambah("<tr><th>Identifikasi</th>" + sel(f"Rekaman dari database ({db_nama or '-'})", pr["identifikasi"])
+           + sel("Duplikat dihapus", pr["duplikat"])
+           + ((sel("Rekaman dari metode lain", pr["lain_identifikasi"]) + sel("Duplikat dihapus", pr["lain_duplikat"]))
+              if lain else "") + "</tr>")
+    tambah("<tr><th>Skrining</th>" + sel("Rekaman disaring", pr["disaring"]) + sel("Rekaman dikecualikan", pr["keluar_ja"])
+           + ((kosong + (sel("Dikecualikan dari judul/abstrak", pr["lain_keluar_ja"]) if pr["lain_keluar_ja"] else kosong))
+              if lain else "") + "</tr>")
+    tambah("<tr><th></th>" + sel("Laporan dicari untuk diambil", pr["dicari"])
+           + sel("Laporan tidak berhasil diperoleh", pr["tidak_diperoleh"])
+           + ((sel("Laporan dicari untuk diambil", pr["lain_dicari"]) + sel("Laporan tidak berhasil diperoleh", 0))
+              if lain else "") + "</tr>")
+    tambah("<tr><th>Kelayakan</th>" + sel("Laporan dinilai kelayakannya", pr["dinilai_a"])
+           + f"<td class='prisma'>Laporan dikecualikan<br><b>(n = {pr['keluar_ft_a']})</b>{al_list(pr['alasan_a'])}</td>"
+           + ((sel("Laporan dinilai kelayakannya", pr["lain_dinilai"])
+               + f"<td class='prisma'>Laporan dikecualikan<br><b>(n = {pr['lain_keluar_ft']})</b>{al_list(pr['lain_alasan'])}</td>")
+              if lain else "") + "</tr>")
+    tambah(f"<tr><th>Disertakan</th><td class='prisma tebal' colspan='{4 if lain else 2}'>Studi yang disertakan dalam "
+           f"tinjauan<br><b>(n = {pr['masuk']})</b>"
+           + (f"<br>dari database n = {pr['masuk_a']}; dari metode lain n = {pr['masuk_b']}" if lain else "")
+           + "</td></tr></table>")
 
+    # ---- 4.2 karakteristik
     tambah("<h3>4.2 Karakteristik studi</h3>")
-    negara = ", ".join(f"{e(n)} ({sum(b.values()) or ''})".replace(" ()", "") for n, b in v["negara"][:8])
+    negara = v["negara"]
+    teratas = [(n, sum(b.values())) for n, b in negara]
+    utama = [x for x in teratas if x[1] >= 3]
+    sisa = [x for x in teratas if x[1] < 3]
+    per_masa = {}
+    for th in tahun:
+        kunci = "sebelum 2015" if th < 2015 else ("2015&ndash;2020" if th <= 2020 else "2021 ke atas")
+        per_masa[kunci] = per_masa.get(kunci, 0) + 1
+    ukuran = {}
+    for nama, pola in [("Sharpe", r"sharpe"), ("Treynor", r"treynor"), ("Jensen alpha", r"jensen"),
+                       ("model multifaktor (Fama-French/Carhart)", r"fama|carhart|multifaktor|empat faktor|four-factor"),
+                       ("market timing/selektivitas", r"timing|selektivitas|selectivity"), ("DEA/efisiensi", r"\bdea\b|efisiensi"),
+                       ("regresi panel", r"panel")]:
+        n = sum(1 for p in masuk if re.search(pola, (p.get("analisis") or "") + " " + (p.get("variabel") or ""), re.I))
+        if n:
+            ukuran[nama] = n
     tambah(f"<p>Sebanyak {len(masuk)} studi yang disertakan terbit pada "
-           f"{str(tahun[0]) + ' sampai ' + str(tahun[-1]) if tahun else '[rentang tahun]'}. "
-           f"Negara yang paling banyak diteliti adalah {negara}. Seluruh studi menggunakan pendekatan kuantitatif. "
-           "Ringkasan karakteristik setiap studi disajikan pada Tabel 4.1.</p>")
+           f"{str(tahun[0]) + '&ndash;' + str(tahun[-1]) if tahun else '[rentang tahun]'} "
+           f"({gabung_kata([f'{n} studi {k}' for k, n in per_masa.items()])}). "
+           + (f"{gabung_kata([f'{e(n)} ({c})' for n, c in utama])} paling banyak diteliti; " if utama else "")
+           + (f"sisanya {gabung_kata([e(nama_negara_teks(n)) + (f' ({c})' if c > 1 else '') for n, c in sisa])}. " if sisa else "")
+           + "Jumlah per negara melebihi jumlah studi karena sebagian studi mencakup lebih dari satu negara. "
+           f"Seluruh studi menggunakan pendekatan kuantitatif. Ukuran kinerja yang paling sering dipakai adalah "
+           f"{gabung_kata([f'{k} ({n} studi)' for k, n in sorted(ukuran.items(), key=lambda x: -x[1])])}. "
+           "[Tambahkan sebaran jenis reksa dana: saham, pendapatan tetap, campuran.] Ringkasan setiap studi disajikan "
+           "pada Tabel 4.1.</p>")
     tambah("<p><b>Tabel 4.1</b> Karakteristik studi yang disertakan</p><table><tr><th>No</th><th>Studi</th>"
            "<th>Negara</th><th>Sampel dan periode</th><th>Teknik analisis</th><th>Arah temuan</th><th>Kualitas</th></tr>")
-    for i, p in enumerate(sorted(masuk, key=lambda p: (str(p.get("tahun") or ""), p.get("penulis") or "")), 1):
+    for i, p in enumerate(urut(masuk), 1):
         t, kat = nilai_kualitas(p)
         tambah(f"<tr><td>{i}</td><td>{e(sitasi(p))}</td><td>{e(p.get('negara'))}</td><td>{e(p.get('sampel'))}</td>"
                f"<td>{e(p.get('analisis'))}</td><td>{e(ARAH.get(p.get('arah') or '', ''))}</td>"
                f"<td>{e(kat)}{f' ({t})' if kat else ''}</td></tr>")
     tambah("</table>")
 
+    # ---- 4.3 kualitas
     tambah("<h3>4.3 Kualitas studi</h3>")
+    kual = {}
+    for p in masuk:
+        k = nilai_kualitas(p)[1] or "belum dinilai"
+        kual[k] = kual.get(k, 0) + 1
     tambah("<p>Hasil penilaian kualitas menunjukkan " +
-           ", ".join(f"{n} studi berkualitas {k.lower()}" for k, n in sorted(kual.items(), key=lambda x: -x[1])) +
-           ". Tidak ada studi yang dikeluarkan berdasarkan skor kualitas; skor dipakai untuk menimbang bobot temuan.</p>")
+           gabung_kata([f"{n} studi berkualitas {k.lower()}" for k, n in sorted(kual.items(), key=lambda x: -x[1])]) +
+           ". Tidak ada studi yang dikeluarkan karena skor kualitasnya; skor dipakai dalam analisis sensitivitas "
+           "pada subbab 4.4. Skor per butir disajikan pada Lampiran 1.</p>")
 
-    tambah("<h3>4.4 Kinerja reksa dana syariah dibanding konvensional</h3>")
-    tambah(f"<p>Dari {len(masuk)} studi, {v['terisi']} telah diklasifikasikan arah temuannya. "
-           "Hasil <i>vote counting</i> disajikan pada Tabel 4.2.</p>")
+    # ---- 4.4 vote counting (RQ1)
+    tambah("<h3>4.4 Kinerja reksa dana syariah dibanding konvensional (RQ1)</h3>")
+    nk = len(komparatif)
+    tambah(f"<p>Seluruh {len(masuk)} studi diklasifikasikan menurut arah temuannya (Tabel 4.2). Dari jumlah tersebut, "
+           f"{nk} studi membandingkan kinerja reksa dana syariah dan konvensional secara langsung, sedangkan "
+           f"{len(nonkomp)} studi tidak membandingkan langsung dan dibahas pada subbab 4.6. Persentase untuk menjawab "
+           f"RQ1 dihitung dari {nk} studi komparatif.</p>")
     tambah("<p><b>Tabel 4.2</b> Vote counting arah temuan</p><table><tr><th>Arah temuan</th><th>Jumlah studi</th>"
-           "<th>%</th><th>Studi</th></tr>")
+           f"<th>% dari semua studi (n = {len(masuk)})</th><th>% dari studi komparatif (n = {nk})</th><th>Studi</th></tr>")
     for b in v["arah"]:
-        tambah(f"<tr><td>{e(b['label'])}</td><td>{b['n']}</td><td>{b['persen']}</td><td>{e(daftar_sitasi(b['artikel']))}</td></tr>")
-    tambah("</table>")
+        komp = b["kunci"] != "tidak"
+        tambah(f"<tr><td>{e(b['label'])}</td><td>{b['n']}</td><td>{persen(b['n'], len(masuk))}</td>"
+               f"<td>{persen(b['n'], nk) if komp else '&ndash;'}</td><td>{e(daftar_sitasi(b['artikel']))}</td></tr>")
+    tambah(f"<tr><th>Total</th><th>{len(masuk)}</th><th>100,0</th><th>{'100,0' if nk else '&ndash;'}</th><th></th></tr></table>")
+
+    def ringkas_kelompok(artikel):
+        negara_k = {}
+        for p in artikel:
+            for n in pecah_negara(p.get("negara")):
+                negara_k[n] = negara_k.get(n, 0) + 1
+        th = sorted(int(p["tahun"]) for p in artikel if str(p.get("tahun") or "").isdigit())
+        neg = gabung_kata([e(nama_negara_teks(n)) + (f" ({c})" if c > 1 else "")
+                           for n, c in sorted(negara_k.items(), key=lambda x: -x[1])])
+        rentang = (f"{th[0]}" if th[0] == th[-1] else f"{th[0]}&ndash;{th[-1]}") if th else "-"
+        return neg, rentang
+
     for b in v["arah"]:
         if b["kunci"] == "tidak":
             continue
-        tambah(f"<p><b>{e(b['label'])}.</b> {b['n']} studi ({e(daftar_sitasi(b['artikel']))}) menyimpulkan bahwa "
-               f"{e(b['label'].lower())}. Temuan utamanya:</p><ul>")
-        for p in b["artikel"]:
+        neg, rentang = ringkas_kelompok(b["artikel"])
+        tambah(f"<p><b>{e(b['label'])}</b> ({b['n']} studi; {persen(b['n'], nk)}% dari studi komparatif). Studi dalam "
+               f"kelompok ini meneliti {neg} dan terbit pada {rentang}. [Tulis sintesis: kesamaan periode, metode, dan "
+               "jenis dana dalam kelompok ini.] Temuan masing-masing studi:</p><ul>")
+        for p in urut(b["artikel"]):
             tambah(f"<li>{e(sitasi(p))}: {e(p.get('temuan'))}</li>")
         tambah("</ul>")
-    tidak = [b for b in v["arah"] if b["kunci"] == "tidak"]
-    if tidak:
-        tambah(f"<p>Sementara itu, {tidak[0]['n']} studi ({e(daftar_sitasi(tidak[0]['artikel']))}) tidak membandingkan "
-               "kinerja kedua jenis reksa dana secara langsung, melainkan meneliti kinerja, determinan, atau "
-               "kemampuan manajer reksa dana syariah saja; studi ini dipakai sebagai konteks pendukung.</p>")
-    tambah("<p><b>Per negara.</b> ")
-    potong = []
-    for n, bar in v["negara"][:6]:
-        isi = ", ".join(f"{c} {ARAH[k].lower()}" for k, c in bar.items() if c)
-        potong.append(f"{e(n)}: {isi}")
-    tambah("; ".join(potong) + ".</p>")
+    tinggi = [p for p in komparatif if nilai_kualitas(p)[1] == "Tinggi"]
+    if tinggi:
+        hit = {}
+        for p in tinggi:
+            hit[p["arah"]] = hit.get(p["arah"], 0) + 1
+        tambah(f"<p><b>Analisis sensitivitas.</b> Jika hanya studi komparatif berkualitas tinggi yang dihitung "
+               f"(n = {len(tinggi)}), hasilnya: " +
+               gabung_kata([f"{ARAH[k].lower()} {n} ({persen(n, len(tinggi))}%)" for k, n in
+                            sorted(hit.items(), key=lambda x: -x[1])]) + ".</p>")
 
-    tambah("<h3>4.5 Kinerja pada masa krisis</h3>")
-    if v["krisis"]:
-        tambah(f"<p>Sebanyak {v['n_krisis']} studi membahas periode krisis (krisis keuangan global 2008, pandemi "
-               "COVID-19, atau pasar bearish lain). Arah temuan saat krisis:</p><ul>")
-        for b in v["krisis"]:
-            tambah(f"<li>{e(b['label'])}: {b['n']} studi ({e(daftar_sitasi(b['artikel']))})</li>")
+    # per negara
+    kolom = [k for k in WARNA_ARAH]
+    tambah(f"<p><b>Per negara.</b> Sebaran arah temuan per negara disajikan pada Tabel 4.3. Studi multinegara "
+           "dihitung pada setiap negara yang ditelitinya.</p>")
+    tambah(f"<p><b>Tabel 4.3</b> Arah temuan per negara</p><table><tr><th>Negara</th>"
+           + "".join(f"<th>{e(ARAH[k])}</th>" for k in kolom) + "<th>Total</th></tr>")
+    for n, bar in negara:
+        tambah(f"<tr><td>{e(n)}</td>" + "".join(f"<td>{bar[k] or ''}</td>" for k in kolom)
+               + f"<td>{sum(bar.values())}</td></tr>")
+    tambah("</table>")
+    tafsir = []
+    for n, bar in negara:
+        komp_n = sum(c for k, c in bar.items() if k != "tidak")
+        if komp_n >= 3:
+            label = {"syariah": "syariah lebih baik", "konvensional": "konvensional lebih baik",
+                     "sama": "tidak berbeda signifikan", "campuran": "campuran"}
+            rinci = gabung_kata([f"{bar[k]} {v}" for k, v in label.items() if bar.get(k)])
+            tafsir.append(f"di {e(n)}, dari {komp_n} studi komparatif: {rinci}")
+    if tafsir:
+        teks_tafsir = "; ".join(tafsir)
+        tambah("<p>" + teks_tafsir[:1].upper() + teks_tafsir[1:] + ". [Tambahkan interpretasi perbedaan antarnegara.]</p>")
+
+    # ---- 4.5 krisis (RQ3)
+    tambah("<h3>4.5 Kinerja pada masa krisis (RQ3)</h3>")
+    kr = [p for p in masuk if bahas_krisis(p)]
+    if kr:
+        tambah(f"<p>Sebanyak {len(kr)} studi membahas periode krisis. Rinciannya menurut jenis krisis:</p><ul>")
+        for kode in ("gfc", "covid", "keduanya", "lain"):
+            kel = [p for p in kr if (p.get("krisis") or "") == kode]
+            if not kel:
+                continue
+            isi = "; ".join(f"{e(sitasi(p))}: {e(ARAH.get(p.get('arah_krisis') or '', '') if p.get('arah_krisis') else BELUM_KRISIS).lower()}"
+                            for p in urut(kel))
+            tambah(f"<li><b>{e(KRISIS[kode])}</b> ({len(kel)} studi): {isi}.</li>")
         tambah("</ul>")
+        kom_kr = [p for p in kr if p.get("arah_krisis") in WARNA_ARAH and p.get("arah_krisis") != "tidak"]
+        if kom_kr:
+            hit = {}
+            for p in kom_kr:
+                hit[p["arah_krisis"]] = hit.get(p["arah_krisis"], 0) + 1
+            tambah(f"<p>Dari {len(kom_kr)} studi yang membandingkan kinerja kedua jenis reksa dana pada masa krisis, " +
+                   gabung_kata([f"{n} menyimpulkan {ARAH[k].lower()}" for k, n in sorted(hit.items(), key=lambda x: -x[1])]) +
+                   ". Studi yang tidak membandingkan langsung hanya dipakai sebagai konteks. [Tulis narasi: pola per "
+                   "jenis krisis dan penjelasannya.]</p>")
     else:
-        tambah("<p>[Belum ada artikel yang diberi arah temuan saat krisis.]</p>")
-    tambah("<h3>4.6 Pembahasan</h3><p>[Tulis interpretasi: mengapa hasil berbeda antarnegara dan antarperiode, "
-           "kaitannya dengan teori (mis. screening syariah, diversifikasi terbatas, flight-to-quality saat krisis), "
-           "keterbatasan studi, dan implikasi bagi investor serta regulator.]</p>")
+        tambah("<p>[Belum ada artikel yang diberi konteks krisis.]</p>")
 
-    tambah("<h2>DAFTAR PUSTAKA (studi yang disertakan)</h2>")
-    for p in urut_pustaka(masuk):
-        tambah(f"<p class='pustaka'>{apa(p)}</p>")
+    # ---- 4.6 RQ2
+    tambah("<h3>4.6 Faktor yang memengaruhi kinerja (RQ2)</h3>")
+    if nonkomp:
+        tambah(f"<p>Sebanyak {len(nonkomp)} studi tidak membandingkan langsung, tetapi meneliti determinan atau aspek "
+               "kinerja reksa dana syariah. Variabel dan temuannya dirangkum pada Tabel 4.4 sebagai bahan untuk menjawab "
+               "RQ2. [Kelompokkan menurut faktor (ukuran dana, biaya, kemampuan manajer, arus dana, makroekonomi) dan "
+               "tulis arah pengaruhnya.]</p>")
+        tambah("<p><b>Tabel 4.4</b> Studi determinan kinerja (bahan RQ2)</p><table><tr><th>Studi</th><th>Negara</th>"
+               "<th>Variabel</th><th>Temuan utama</th></tr>")
+        for p in urut(nonkomp):
+            tambah(f"<tr><td>{e(sitasi(p))}</td><td>{e(p.get('negara'))}</td><td>{e(p.get('variabel'))}</td>"
+                   f"<td>{e(p.get('temuan'))}</td></tr>")
+        tambah("</table>")
+
+    tambah("<h3>4.7 Pembahasan</h3><p>[Lengkapi bagian ini:]</p><ol>"
+           "<li>[Jawaban ringkas untuk setiap RQ.]</li>"
+           "<li>[Alasan hasil berbeda antarnegara dan antarperiode, mis. screening syariah yang mempersempit "
+           "diversifikasi, bobot sektor keuangan dan utang yang rendah sehingga lebih tahan saat krisis 2008, "
+           "<i>flight-to-quality</i>.]</li>"
+           "<li>[Perbandingan dengan review atau meta-analisis sebelumnya.]</li>"
+           "<li>[Keterbatasan SLR ini: jumlah database, teks lengkap yang tidak diperoleh, jumlah penyaring, vote "
+           "counting yang mengabaikan besar efek, sampel yang tumpang-tindih antarstudi dari tim penulis yang sama.]</li>"
+           "<li>[Implikasi bagi investor, manajer investasi, dan regulator (OJK).]</li>"
+           "<li>[Saran penelitian lanjutan.]</li></ol>")
+    tambah("<h2>BAB V KESIMPULAN</h2><p>[Tulis kesimpulan yang menjawab setiap RQ secara singkat.]</p>")
+
+    # ---- daftar pustaka
+    tambah("<h2>DAFTAR PUSTAKA</h2>")
+    entri = [(re.sub(r"<[^>]+>", "", str(apa(p))).lower(), str(apa(p))) for p in masuk]
+    entri += [(re.sub(r"<[^>]+>", "", teks).lower(), teks) for _, teks in RUJUKAN_METODE]
+    for _, teks in sorted(entri):
+        tambah(f"<p class='pustaka'>{teks}</p>")
+
+    # ---- lampiran skor kualitas
+    tambah("<h2>LAMPIRAN 1. Skor penilaian kualitas per butir</h2><table><tr><th>Studi</th>"
+           + "".join(f"<th>Q{i}</th>" for i in range(1, len(KUALITAS) + 1)) + "<th>Total</th><th>Kategori</th></tr>")
+    for p in urut(masuk):
+        t, kat = nilai_kualitas(p)
+        tambah(f"<tr><td>{e(sitasi(p))}</td>" + "".join(f"<td>{e(p.get(k) or '-')}</td>" for k, _ in KUALITAS)
+               + f"<td>{'' if t is None else t}</td><td>{e(kat)}</td></tr>")
+    tambah("</table><p>" + "; ".join(f"Q{i} = {e(lbl)}" for i, (_, lbl) in enumerate(KUALITAS, 1)) + ".</p>")
 
     gaya = ("body{font-family:'Times New Roman';font-size:12pt;line-height:1.5}h1{font-size:14pt;text-align:center}"
             "h2{font-size:12pt;margin-top:18pt}h3{font-size:12pt;font-style:italic}"
             "table{border-collapse:collapse;width:100%;font-size:10pt}td,th{border:1px solid #000;padding:3pt;vertical-align:top}"
-            "th{background:#e7e7e7}.catatan{color:#a33;font-size:10pt}.kode{font-family:Consolas;font-size:10pt;"
-            "background:#f3f3f3;padding:6pt}.pustaka{padding-left:36pt;text-indent:-36pt}")
+            "th{background:#e7e7e7}.kode{font-family:Consolas;font-size:10pt;background:#f3f3f3;padding:6pt}"
+            ".pustaka{padding-left:36pt;text-indent:-36pt}"
+            "table.diagram td.prisma{text-align:center;vertical-align:middle;padding:6pt}"
+            "table.diagram td.tebal{border:2.2pt solid #000}table.diagram td.kosong{border:none}"
+            "table.diagram th{background:#2557a7;color:#fff}")
     return ("<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'>"
             f"<head><meta charset='utf-8'><title>Draf Metode dan Hasil</title><style>{gaya}</style></head><body>"
             + "\n".join(o) + "</body></html>")
