@@ -836,6 +836,12 @@ def cari_duplikat(db):
     return hasil
 
 
+def sumber_database(prot):
+    """(sumber yang benar-benar diimpor, rencana di Protokol). Label PRISMA memakai yang diimpor."""
+    impor = sorted({r.get("database", "") for r in muat_riwayat() if r.get("database")})
+    return ", ".join(impor), (prot.get("database") or "").strip()
+
+
 def duplikat_pdf(p):
     return p.get("slr") == "keluar" and (p.get("alasan") or "").startswith("Duplikat")
 
@@ -895,6 +901,11 @@ def hitung_prisma(db, prot):
                           "diupload. Periksa isian angka di Protokol SLR.")
     if not n_id and not db:
         peringatan.append("Belum ada rekaman database maupun PDF.")
+    impor, rencana = sumber_database(prot)
+    if impor and rencana and not manual and any(x.strip().lower() not in impor.lower()
+                                               for x in re.split(r"[;,]", rencana) if x.strip()):
+        peringatan.append(f"Rekaman database berasal dari {impor}, sedangkan Protokol SLR mencantumkan {rencana}. "
+                          "Impor hasil database lain di bagian 7, isi angkanya di Protokol, atau perbarui daftar database di Protokol.")
     return {"identifikasi": n_id, "duplikat": n_dup, "disaring": disaring, "keluar_ja": keluar_ja,
             "dicari": dicari, "tidak_diperoleh": max(dicari - a["dinilai"], 0), "dinilai_a": a["dinilai"],
             "keluar_ft_a": a["keluar_ft"], "alasan_a": a["alasan"], "masuk_a": a["masuk"],
@@ -903,7 +914,9 @@ def hitung_prisma(db, prot):
             "lain_alasan": b["alasan"], "masuk_b": b["masuk"], "manual": manual,
             "dinilai": a["dinilai"] + b["dinilai"], "keluar_ft": a["keluar_ft"] + b["keluar_ft"],
             "alasan": sorted(gabung.items(), key=lambda x: -x[1]),
-            "masuk": a["masuk"] + b["masuk"], "belum": belum, "peringatan": peringatan}
+            "masuk": a["masuk"] + b["masuk"], "belum": belum, "peringatan": peringatan,
+            "sumber": (impor + (f"; {rencana} (angka manual)" if manual and rencana else "")) if impor
+            else rencana}
 
 
 def bungkus(teks, lebar):
@@ -927,7 +940,7 @@ def prisma_svg(pr, prot):
     X_T, W_T = 20, 100
     kol = {"a": (140, 300), "as": (470, 270), "b": (780, 300), "bs": (1110, 270)}
     W = 1400
-    db = prot.get("database") or ""
+    db = pr.get("sumber") or ""
     lain = pr["lain_identifikasi"] > 0
 
     def alasan(daftar, total):
@@ -1269,6 +1282,11 @@ TEMPLATE = r"""
   .kpi .merah { background:linear-gradient(135deg,#ff5f6d,#ff8a80); }
   .kpi .tosca { background:linear-gradient(135deg,#0fb5c4,#3dd5d2); }
   .baris-dasbor { display:grid; grid-template-columns:2fr 1fr; gap:20px; }
+  .bar-unduh { display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:#fff; border:1px solid var(--garis); border-radius:12px; padding:10px 14px; margin-bottom:18px; box-shadow:0 1px 3px rgba(20,30,60,.05); }
+  .bar-unduh .judul-bar { font-weight:700; font-size:13.5px; margin-right:6px; color:var(--teks); }
+  .bar-unduh a { font-size:12.5px; padding:6px 11px; border-radius:8px; border:1px solid #d5dcf0; color:#2557a7; text-decoration:none; background:#f6f8fe; white-space:nowrap; }
+  .bar-unduh a:hover { background:#e8eef9; }
+  .bar-unduh a.utama { background:linear-gradient(90deg,#ff7a59,#ffa15c); color:#fff; border-color:transparent; font-weight:700; }
   .tumpuk { display:flex; height:26px; border-radius:8px; overflow:hidden; margin:6px 0 14px; background:#edf0f5; }
   .tumpuk div { color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; }
   ul.vote { list-style:none; padding:0; margin:0; display:grid; grid-template-columns:1fr 1fr; gap:8px 18px; font-size:13px; }
@@ -1357,6 +1375,16 @@ TEMPLATE = r"""
 {% if info %}<div class="kartu" style="background:#e6f4ea;color:#1e6b34">&#10004;&#65039; {{ info }}</div>{% endif %}
 
 <section id="dasbor" class="kartu-bagian" style="scroll-margin-top:70px">
+  <div class="bar-unduh">
+    <span class="judul-bar">&#11015;&#65039; Unduh hasil penelitian</span>
+    <a href="{{ url_for('unduh_paket') }}" class="utama" download>&#128230; Paket lengkap (.zip)</a>
+    <a href="{{ url_for('unduh_kesimpulan_doc') }}" download title="{% if not kesimpulan_html %}Belum dibuat; file berisi petunjuk{% endif %}">Kesimpulan (.doc)</a>
+    <a href="{{ url_for('unduh_kesimpulan_md') }}" download>Kesimpulan (.md)</a>
+    <a href="{{ url_for('unduh_matriks') }}" download>Matriks literatur (.xlsx)</a>
+    <a href="{{ url_for('unduh_pustaka', cakupan='slr', bersih=1) }}" download>Daftar pustaka SLR (.txt)</a>
+    <a href="{{ url_for('unduh_draf') }}" download>Draf Metode &amp; Hasil (.doc)</a>
+    <a href="{{ url_for('unduh_prisma_svg', unduh=1) }}" download="Diagram-PRISMA-2020.svg">PRISMA (.svg)</a>
+  </div>
   <div class="kpi">
     {% for k in dasbor.kpi %}
     <a href="{{ k.ke }}" class="{{ k.warna }}">
@@ -1738,7 +1766,7 @@ TEMPLATE = r"""
     {% if lain %}<div class="kepala-jalur lain">Identifikasi melalui metode lain (PDF diunggah langsung)</div>{% endif %}
 
     <div class="tahap">Identifikasi</div>
-    <div class="kotak">Rekaman dari database/register<br><b>n = {{ prisma.identifikasi }}</b>{% if protokol.database %}<br><span class="catatan">{{ protokol.database }}</span>{% endif %}</div>
+    <div class="kotak">Rekaman dari database/register<br><b>n = {{ prisma.identifikasi }}</b>{% if prisma.sumber %}<br><span class="catatan">Sumber: {{ prisma.sumber }}</span>{% endif %}</div>
     <div class="kotak keluar">Dihapus sebelum skrining:<br>Rekaman duplikat <b>n = {{ prisma.duplikat }}</b></div>
     {% if lain %}<div class="kotak">PDF diunggah langsung<br><b>n = {{ prisma.lain_identifikasi }}</b></div>
     <div class="kotak keluar">Duplikat PDF dihapus<br><b>n = {{ prisma.lain_duplikat }}</b></div>{% endif %}
@@ -2249,7 +2277,8 @@ def unduh_prisma_svg():
     from flask import Response
     svg = prisma_svg(hitung_prisma(muat_db(), muat_protokol()), muat_protokol())
     return Response(svg, mimetype="image/svg+xml",
-                    headers={"Content-Disposition": "inline; filename=Diagram-PRISMA-2020.svg"})
+                    headers={"Content-Disposition": ("attachment" if request.args.get("unduh") else "inline")
+                             + "; filename=Diagram-PRISMA-2020.svg"})
 
 
 def _param_openalex(sumber):
@@ -2851,11 +2880,8 @@ def buka_folder():
 
 @app.route("/unduh/matriks.xlsx")
 def unduh_matriks():
-    db = muat_db()
-    if not db:
-        return redirect(url_for("beranda", pesan="Belum ada penelitian untuk dibuat matriks."))
     buf = BytesIO()
-    buat_matriks(db).save(buf)
+    buat_matriks(muat_db()).save(buf)
     buf.seek(0)
     nama = f"Matriks-Literatur-{datetime.now():%Y-%m-%d}.xlsx"
     return send_file(buf, as_attachment=True, download_name=nama,
@@ -2897,7 +2923,8 @@ def buat_draf(db):
            (f"Pertanyaan penelitian yang dijawab adalah: {e(prot.get('pertanyaan'))}" if prot.get("pertanyaan")
             else "[Tuliskan pertanyaan penelitian.]") + "</p>")
     tambah("<h3>3.2 Sumber data dan strategi pencarian</h3>")
-    db_nama = prot.get("database") or ", ".join(sorted({r.get("database", "") for r in riwayat if r.get("database")}))
+    impor, rencana = sumber_database(prot)
+    db_nama = impor or rencana
     tambah(f"<p>Pencarian literatur dilakukan pada basis data {e(db_nama) or '[nama database]'}"
            f"{' dengan rentang tahun ' + e(prot.get('rentang')) if prot.get('rentang') else ''}"
            f"{' pada ' + e(prot.get('tanggal')) if prot.get('tanggal') else ''}. "
@@ -3034,12 +3061,88 @@ def buat_draf(db):
 
 @app.route("/unduh/draf-metode-hasil.doc")
 def unduh_draf():
-    db = muat_db()
-    if not any(p.get("slr") == "masuk" for p in db):
-        return redirect(url_for("beranda", pesan="Belum ada artikel yang disertakan dalam SLR."))
-    buf = BytesIO(buat_draf(db).encode("utf-8"))
+    buf = BytesIO(buat_draf(muat_db()).encode("utf-8"))
     return send_file(buf, as_attachment=True, download_name=f"Draf-Metode-Hasil-SLR-{datetime.now():%Y-%m-%d}.doc",
                      mimetype="application/msword")
+
+
+BELUM_KESIMPULAN = ("# Kesimpulan Keseluruhan\n\n_Belum dibuat. Buka bagian 3 (Kesimpulan Keseluruhan) di website "
+                    "lalu klik \"Buat Kesimpulan Keseluruhan\"._\n")
+
+
+def teks_kesimpulan():
+    return KESIMPULAN_FILE.read_text(encoding="utf-8") if KESIMPULAN_FILE.exists() else BELUM_KESIMPULAN
+
+
+def kesimpulan_word(md):
+    gaya = ("body{font-family:'Times New Roman';font-size:12pt;line-height:1.5}h1,h2{font-size:13pt}h3{font-size:12pt}"
+            "table{border-collapse:collapse;width:100%;font-size:10pt}td,th{border:1px solid #000;padding:3pt;vertical-align:top}"
+            "th{background:#e7e7e7}")
+    judul = muat_protokol().get("judul_slr") or "Kesimpulan Keseluruhan"
+    return ("<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'>"
+            f"<head><meta charset='utf-8'><title>Kesimpulan</title><style>{gaya}</style></head><body>"
+            f"<h1>{escape(judul)}</h1>{html(md)}</body></html>")
+
+
+def teks_ringkasan_hasil(db):
+    """Ringkasan statistik + PRISMA dalam teks polos (untuk paket ZIP)."""
+    prot = muat_protokol()
+    pr = hitung_prisma(db, prot)
+    st = statistik(db)
+    v = vote_counting(db)
+    o = [f"RINGKASAN HASIL PENELITIAN - {prot.get('judul_slr') or 'SLR'}",
+         f"Dibuat: {datetime.now():%d-%m-%Y %H:%M}", "",
+         "PRISMA 2020", "-----------",
+         f"Database/register ({pr.get('sumber') or '-'}): ditemukan {pr['identifikasi']}, duplikat {pr['duplikat']}, "
+         f"disaring {pr['disaring']}, dikecualikan {pr['keluar_ja']}, dicari {pr['dicari']}, "
+         f"tidak diperoleh {pr['tidak_diperoleh']}, dinilai {pr['dinilai_a']}, dikecualikan {pr['keluar_ft_a']}",
+         f"Metode lain (PDF diunggah): {pr['lain_identifikasi']}, duplikat {pr['lain_duplikat']}, "
+         f"dinilai {pr['lain_dinilai']}, dikecualikan {pr['lain_keluar_ft']}",
+         *[f"  - {a}: {n}" for a, n in pr["alasan"]],
+         f"Disertakan: {pr['masuk']} (database {pr['masuk_a']}, metode lain {pr['masuk_b']})",
+         *[f"Catatan: {w}" for w in pr["peringatan"]], "",
+         "VOTE COUNTING", "-------------",
+         *[f"{b['label']}: {b['n']} ({b['persen']}%)" for b in v["arah"]],
+         f"Saat krisis ({v['n_krisis']} artikel):", *[f"  - {b['label']}: {b['n']}" for b in v["krisis"]], "",
+         f"STATISTIK (dasar: {st['dasar']}, n = {st['jumlah']})", "----------"]
+    for g in st["grup"]:
+        o += ["", g["judul"]] + [f"  {k}: {n}" for k, n in g["item"]]
+    return "\n".join(o) + "\n"
+
+
+@app.route("/unduh/kesimpulan.md")
+def unduh_kesimpulan_md():
+    buf = BytesIO(teks_kesimpulan().encode("utf-8-sig"))
+    return send_file(buf, as_attachment=True, download_name="Kesimpulan-Keseluruhan.md", mimetype="text/markdown")
+
+
+@app.route("/unduh/kesimpulan.doc")
+def unduh_kesimpulan_doc():
+    buf = BytesIO(kesimpulan_word(teks_kesimpulan()).encode("utf-8"))
+    return send_file(buf, as_attachment=True, download_name="Kesimpulan-Keseluruhan.doc", mimetype="application/msword")
+
+
+@app.route("/unduh/paket-hasil.zip")
+def unduh_paket():
+    import zipfile
+    db = muat_db()
+    prot = muat_protokol()
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        md = teks_kesimpulan()
+        z.writestr("1-Kesimpulan-Keseluruhan.md", md)
+        z.writestr("1-Kesimpulan-Keseluruhan.doc", kesimpulan_word(md))
+        xb = BytesIO()
+        buat_matriks(db).save(xb)
+        z.writestr("2-Matriks-Literatur.xlsx", xb.getvalue())
+        pus = "\n\n".join(apa(p, format_html=False) for p in pilih_pustaka(db, "slr"))
+        z.writestr("3-Daftar-Pustaka-APA7-SLR.txt", "\ufeffDAFTAR PUSTAKA\n\n" + (pus or "(Belum ada artikel yang disertakan.)") + "\n")
+        z.writestr("4-Diagram-PRISMA-2020.svg", prisma_svg(hitung_prisma(db, prot), prot))
+        z.writestr("5-Ringkasan-Statistik-dan-PRISMA.txt", "\ufeff" + teks_ringkasan_hasil(db))
+        z.writestr("6-Draf-Metode-dan-Hasil.doc", buat_draf(db))
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=f"Paket-Hasil-Penelitian-{datetime.now():%Y-%m-%d}.zip",
+                     mimetype="application/zip")
 
 
 @app.route("/unduh/daftar-pustaka.txt")
