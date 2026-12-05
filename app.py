@@ -9,6 +9,7 @@ Ringkas = abstrak asli dari PDF + data pustaka dari Crossref (DOI): tanpa AI, 0 
 Hanya "Buat Kesimpulan Keseluruhan" yang memakai Claude Code (perintah "claude -p").
 Jalankan: python app.py, lalu buka http://127.0.0.1:5000
 """
+import html as html_lib
 import json
 import os
 import re
@@ -16,6 +17,7 @@ import shutil
 import subprocess
 import threading
 import time
+import unicodedata
 import uuid
 from datetime import datetime
 from io import BytesIO
@@ -157,8 +159,42 @@ KOLOM = [
 KOSONG = {"", "-", "--", "tidak disebutkan", "tidak ada", "kosong", "n/a", "na", "none", "null", "tidak diketahui"}
 
 
+def bersihkan_teks(teks):
+    """Decode entitas HTML (juga yang ter-escape ganda), buang tag inline, normalisasi ligatur (\ufb01 -> fi)."""
+    teks = "" if teks is None else str(teks)
+    for _ in range(3):
+        baru = html_lib.unescape(teks)
+        if baru == teks:
+            break
+        teks = baru
+    teks = re.sub(r"<sup>\s*[\d*\u2020\u2021,\s]+\s*</sup>", "", teks, flags=re.I)   # penanda catatan kaki
+    teks = re.sub(r"</?[a-zA-Z][^>]*>", "", teks)
+    teks = unicodedata.normalize("NFKC", teks)
+    return re.sub(r"\s+", " ", teks).strip()
+
+
+def rapikan_halaman(h):
+    """'483\u2013499-0' -> '483-499'; buang bagian kosong/0 di ujung."""
+    h = bersihkan_teks(h).replace("\u2013", "-").replace("\u2014", "-")
+    bagian = [b.strip() for b in h.split("-") if b.strip() and b.strip() != "0"]
+    return "-".join(bagian[:2])
+
+
+def potong(teks, n):
+    """Memotong di batas kata tanpa meninggalkan tanda kurung terbuka, lalu menambah '...'."""
+    teks = teks or ""
+    if len(teks) <= n:
+        return teks
+    t = teks[:n].rsplit(" ", 1)[0].rstrip(" ,;:-.")
+    if t.count("(") > t.count(")"):
+        t = t[:t.rfind("(")].rstrip(" ,;:-.")
+    return t + "..."
+
+
 def bersih(nilai):
-    nilai = ("" if nilai is None else str(nilai)).strip().strip("()").strip()
+    nilai = bersihkan_teks(nilai)
+    if nilai.startswith("(") and nilai.endswith(")") and nilai.count("(") == 1:   # "(tidak disebutkan)" -> isi placeholder
+        nilai = nilai[1:-1].strip()
     return "" if nilai.lower().rstrip(".") in KOSONG else nilai
 
 
@@ -184,7 +220,7 @@ META>>>
 - **Desain:** ...
 - **Variabel:** (variabel bebas, terikat, dan mediator/moderator jika ada)
 - **Sampel:** (jumlah, karakteristik, teknik sampling)
-- **Alat ukur:** (nama skala/instrumen)
+- **Alat ukur / ukuran:** (instrumen, skala, atau ukuran kinerja yang dipakai)
 - **Analisis data:** ...
 
 ## Hasil Utama
@@ -202,12 +238,12 @@ def buat_ringkasan(p):
     teks_file = TEKS / f"{p['id']}.txt"
     teks = teks_file.read_text(encoding="utf-8") if teks_file.exists() else ""
     if len(teks.strip()) >= 1500:
-        prompt = ("Kamu adalah asisten penelitian psikologi. Berikut teks lengkap sebuah "
+        prompt = ("Kamu adalah asisten penelitian akademik. Berikut teks lengkap sebuah "
                   "artikel penelitian (hasil ekstrak dari PDF).\n\n" + FORMAT_RINGKASAN +
                   "\n\n===== TEKS PENELITIAN =====\n" + teks[:MAKS_KARAKTER])
         return jalankan_claude(prompt)
     # PDF hasil scan / teks tidak terbaca: biarkan Claude membaca PDF-nya langsung (hanya baca)
-    prompt = (f"Kamu adalah asisten penelitian psikologi. Baca file PDF \"{p['file']}\" "
+    prompt = (f"Kamu adalah asisten penelitian akademik. Baca file PDF \"{p['file']}\" "
               "di folder ini (gunakan alat Read saja), lalu buat ringkasannya.\n\n" + FORMAT_RINGKASAN)
     return jalankan_claude(prompt, boleh_baca_pdf=True)
 
@@ -224,8 +260,39 @@ def pisah_meta(hasil):
     return hasil, meta
 
 
+POLA_BUTIR = re.compile(r"^(\s*)([-*+]|\d+[.)])\s+")
+
+
+def rapikan_md(md):
+    """Memperbaiki Markdown buatan AI agar list terbaca Python-Markdown:
+    - baris list yang langsung menempel pada paragraf diberi baris kosong di atasnya;
+    - list bersarang / paragraf lanjutan yang menjorok 1-3 spasi dijadikan 4 spasi
+      (jika tidak, <ol> terputus dan nomor berikutnya mulai dari list baru)."""
+    hasil, dalam_list = [], False
+    for b in (md or "").replace("\r\n", "\n").split("\n"):
+        if not b.strip():
+            hasil.append(b)
+            continue
+        m = POLA_BUTIR.match(b)
+        menjorok = len(b) - len(b.lstrip(" "))
+        if b.lstrip().startswith(("#", "|", ">")) or (menjorok == 0 and not m):
+            if menjorok == 0:
+                dalam_list = False
+            hasil.append(b)
+            continue
+        if dalam_list and 0 < menjorok < 4:
+            b = "    " + b.lstrip(" ")
+        if m and menjorok == 0:
+            sebelum = next((x for x in reversed(hasil) if x.strip()), "")
+            if hasil and hasil[-1].strip() and not POLA_BUTIR.match(sebelum):
+                hasil.append("")
+            dalam_list = True
+        hasil.append(b)
+    return "\n".join(hasil)
+
+
 def html(md_teks):
-    return markdown.markdown(md_teks or "", extensions=["extra", "sane_lists"])
+    return markdown.markdown(rapikan_md(md_teks), extensions=["extra", "sane_lists"])
 
 
 # ---------------- daftar pustaka APA 7 ----------------
@@ -258,7 +325,7 @@ def apa(p, format_html=True):
     jenis = bersih(p.get("jenis")).lower()
     jurnal = bersih(p.get("jurnal"))
     volume, nomor = bersih(p.get("volume")), bersih(p.get("nomor"))
-    halaman = bersih(p.get("halaman")).replace("--", "-").replace("-", "\u2013")
+    halaman = rapikan_halaman(bersih(p.get("halaman"))).replace("-", "\u2013")
     institusi = bersih(p.get("institusi"))
     doi = url_doi(bersih(p.get("doi")))
 
@@ -290,6 +357,20 @@ def data_kurang(p):
     if not any(k in jenis for k in ("skripsi", "tesis", "disertasi", "buku")) and not bersih(p.get("jurnal")):
         kurang.append("nama jurnal")
     return kurang
+
+
+def pustaka_layak(p):
+    """False untuk entri yang tidak layak masuk daftar pustaka bersih: tanpa penulis (Anonim), tanpa judul, atau duplikat."""
+    return bool(bersih(p.get("penulis")) and bersih(p.get("judul"))) and not (
+        p.get("slr") == "keluar" and (p.get("alasan") or "").startswith("Duplikat"))
+
+
+def pilih_pustaka(db, cakupan="slr", hanya_layak=True):
+    if cakupan == "slr":
+        db = [p for p in db if p.get("slr") == "masuk"]
+    if hanya_layak:
+        db = [p for p in db if pustaka_layak(p)]
+    return urut_pustaka(db)
 
 
 def urut_pustaka(db):
@@ -607,7 +688,7 @@ def baca_ris(teks):
 
 
 def bersihkan_doi(doi):
-    doi = (doi or "").strip()
+    doi = bersihkan_teks(doi)
     doi = re.sub(r"^(https?://(dx\.)?doi\.org/|doi:\s*)", "", doi, flags=re.I)
     return doi.lower()
 
@@ -636,7 +717,7 @@ def impor_rekaman(daftar_baru, sumber):
         baru += 1
         r = {"id": uuid.uuid4().hex[:10], "sumber": sumber, "keputusan": "", "alasan": "",
              "diimpor": datetime.now().isoformat(timespec="seconds"),
-             **{k: " ".join((b.get(k) or "").split()) for k in ("judul", "penulis", "tahun", "jurnal", "doi", "abstrak")}}
+             **{k: bersihkan_teks(b.get(k)) for k in ("judul", "penulis", "tahun", "jurnal", "doi", "abstrak")}}
         r["judul"] = rapikan_kapital(r["judul"])
         asal = next((sudah[k] for k in kunci_artikel(r) if k in sudah), None)
         if asal:
@@ -714,11 +795,11 @@ def abstrak_openalex(indeks):
 def karya_ke_rekaman(w):
     sumber = ((w.get("primary_location") or {}).get("source") or {})
     return {
-        "judul": w.get("display_name") or "",
+        "judul": bersihkan_teks(w.get("display_name")),
         "penulis": penulis_dari_daftar([(a.get("author") or {}).get("display_name", "")
                                         for a in (w.get("authorships") or [])]),
         "tahun": str(w.get("publication_year") or ""),
-        "jurnal": sumber.get("display_name") or "",
+        "jurnal": bersihkan_teks(sumber.get("display_name")),
         "doi": bersihkan_doi(w.get("doi")),
         "abstrak": abstrak_openalex(w.get("abstract_inverted_index")),
     }
@@ -755,42 +836,74 @@ def cari_duplikat(db):
     return hasil
 
 
+def duplikat_pdf(p):
+    return p.get("slr") == "keluar" and (p.get("alasan") or "").startswith("Duplikat")
+
+
 def hitung_prisma(db, prot):
-    dup_up = [p for p in db if p.get("slr") == "keluar" and (p.get("alasan") or "").startswith("Duplikat")]
-    lain = [p for p in db if p not in dup_up]
-    ja_up = [p for p in lain if p.get("slr") == "keluar" and p.get("tahap") == "judul-abstrak"]
-    ft_keluar = [p for p in lain if p.get("slr") == "keluar" and p.get("tahap") != "judul-abstrak"]
-    masuk = [p for p in db if p.get("slr") == "masuk"]
-    belum = [p for p in db if p.get("slr") not in ("masuk", "keluar")]
-    rek = muat_rekaman()                       # hasil impor CSV/RIS ikut dihitung otomatis
+    """PRISMA 2020 dua jalur:
+    A = database/register: rekaman hasil impor (bagian 7) + angka manual di Protokol;
+    B = metode lain: PDF yang diunggah langsung dan TIDAK cocok dengan rekaman yang lolos skrining.
+    Jika angka manual di Protokol diisi, PDF yang tidak cocok dianggap berasal dari database itu (jalur A)."""
+    rek = muat_rekaman()
+    manual = angka(prot.get("n_identifikasi")) > 0
+    kunci_lolos = {k for r in rek if r.get("keputusan") == "lolos" for k in kunci_artikel(r)}
+    jalur_a, jalur_b = [], []
+    for p in db:
+        cocok = any(k in kunci_lolos for k in kunci_artikel(p))
+        (jalur_a if cocok or manual else jalur_b).append(p)
+
+    def ringkas_jalur(daftar):
+        dup = [p for p in daftar if duplikat_pdf(p)]
+        sisa = [p for p in daftar if not duplikat_pdf(p)]
+        ja = [p for p in sisa if p.get("slr") == "keluar" and p.get("tahap") == "judul-abstrak"]
+        dinilai = [p for p in sisa if p not in ja]
+        ft = [p for p in dinilai if p.get("slr") == "keluar"]
+        alasan = {}
+        for p in ft:
+            a = (p.get("alasan") or "Tanpa alasan").strip()
+            alasan[a] = alasan.get(a, 0) + 1
+        return {"semua": len(daftar), "duplikat": len(dup), "keluar_ja": len(ja), "dinilai": len(dinilai),
+                "keluar_ft": len(ft), "alasan": sorted(alasan.items(), key=lambda x: -x[1]),
+                "masuk": sum(1 for p in dinilai if p.get("slr") == "masuk"),
+                "belum": sum(1 for p in dinilai if p.get("slr") not in ("masuk", "keluar"))}
+
+    a, b = ringkas_jalur(jalur_a), ringkas_jalur(jalur_b)
     r_dup = sum(1 for r in rek if r.get("keputusan") == "duplikat")
     r_keluar = sum(1 for r in rek if r.get("keputusan") == "keluar")
     r_belum = sum(1 for r in rek if not r.get("keputusan"))
-    n_id = (angka(prot.get("n_identifikasi")) + len(rek)) or len(db)
-    n_dup = angka(prot.get("n_duplikat")) + len(dup_up) + r_dup
+    n_id = angka(prot.get("n_identifikasi")) + len(rek)
+    n_dup = angka(prot.get("n_duplikat")) + r_dup + (a["duplikat"] if manual else 0)
     disaring = n_id - n_dup
-    keluar_ja = angka(prot.get("n_keluar_ja")) + len(ja_up) + r_keluar
+    keluar_ja = angka(prot.get("n_keluar_ja")) + r_keluar + (a["keluar_ja"] if manual else 0)
     dicari = disaring - keluar_ja
-    dinilai = len(db) - len(dup_up) - len(ja_up)
-    alasan = {}
-    for p in ft_keluar:
-        a = (p.get("alasan") or "Tanpa alasan").strip()
-        alasan[a] = alasan.get(a, 0) + 1
+    lain_dicari = b["semua"] - b["duplikat"] - b["keluar_ja"]
+    gabung = {}
+    for x, n in a["alasan"] + b["alasan"]:
+        gabung[x] = gabung.get(x, 0) + n
     peringatan = []
+    belum = a["belum"] + b["belum"]
     if belum:
-        peringatan.append(f"{len(belum)} artikel belum selesai disaring (belum disertakan/dikecualikan).")
-    if dicari < dinilai:
-        peringatan.append("Angka tidak cocok: jumlah rekaman dari database terlalu kecil dibanding artikel yang "
-                          "diupload. Periksa isian angka di Protokol SLR.")
+        peringatan.append(f"{belum} artikel belum selesai disaring (belum disertakan/dikecualikan).")
     if r_belum:
         peringatan.append(f"{r_belum} rekaman hasil impor belum disaring judul/abstraknya (bagian 7).")
-    if not angka(prot.get("n_identifikasi")) and not rek:
-        peringatan.append("Jumlah rekaman dari database belum diisi di Protokol SLR dan belum ada hasil impor; "
-                          "sementara dipakai jumlah PDF yang diupload.")
+    if dicari > a["dinilai"] and rek:
+        peringatan.append(f"{dicari - a['dinilai']} rekaman database yang lolos skrining judul/abstrak belum ada PDF-nya, "
+                          "sehingga dihitung \"tidak berhasil diperoleh\". Upload PDF-nya bila tersedia.")
+    if manual and dicari < a["dinilai"]:
+        peringatan.append("Angka tidak cocok: jumlah rekaman manual di Protokol SLR terlalu kecil dibanding PDF yang "
+                          "diupload. Periksa isian angka di Protokol SLR.")
+    if not n_id and not db:
+        peringatan.append("Belum ada rekaman database maupun PDF.")
     return {"identifikasi": n_id, "duplikat": n_dup, "disaring": disaring, "keluar_ja": keluar_ja,
-            "dicari": dicari, "tidak_diperoleh": max(dicari - dinilai, 0), "dinilai": dinilai,
-            "keluar_ft": len(ft_keluar), "alasan": sorted(alasan.items(), key=lambda x: -x[1]),
-            "masuk": len(masuk), "belum": len(belum), "peringatan": peringatan}
+            "dicari": dicari, "tidak_diperoleh": max(dicari - a["dinilai"], 0), "dinilai_a": a["dinilai"],
+            "keluar_ft_a": a["keluar_ft"], "alasan_a": a["alasan"], "masuk_a": a["masuk"],
+            "lain_identifikasi": b["semua"], "lain_duplikat": b["duplikat"], "lain_keluar_ja": b["keluar_ja"],
+            "lain_dicari": lain_dicari, "lain_dinilai": b["dinilai"], "lain_keluar_ft": b["keluar_ft"],
+            "lain_alasan": b["alasan"], "masuk_b": b["masuk"], "manual": manual,
+            "dinilai": a["dinilai"] + b["dinilai"], "keluar_ft": a["keluar_ft"] + b["keluar_ft"],
+            "alasan": sorted(gabung.items(), key=lambda x: -x[1]),
+            "masuk": a["masuk"] + b["masuk"], "belum": belum, "peringatan": peringatan}
 
 
 def bungkus(teks, lebar):
@@ -808,65 +921,108 @@ def bungkus(teks, lebar):
 
 
 def prisma_svg(pr, prot):
-    """Diagram alur PRISMA 2020 sebagai SVG (bisa diunduh sebagai PNG/SVG)."""
+    """Diagram alur PRISMA 2020 (dua jalur: database & metode lain) sebagai SVG."""
     from xml.sax.saxutils import escape as esc
-    W, X_TAHAP, W_TAHAP, X_UTAMA, W_UTAMA, X_SAMPING, W_SAMPING = 960, 20, 110, 160, 360, 580, 360
-    TINGGI_BARIS, PAD = 18, 12
+    TB, PAD, JARAK = 18, 12, 40
+    X_T, W_T = 20, 100
+    kol = {"a": (140, 300), "as": (470, 270), "b": (780, 300), "bs": (1110, 270)}
+    W = 1400
     db = prot.get("database") or ""
+    lain = pr["lain_identifikasi"] > 0
+
+    def alasan(daftar, total):
+        return [t for x, n in daftar for t in bungkus(f"{x} (n = {n})", 44)] or [f"(n = {total})"]
+
     baris = [
         ("Identifikasi",
-         ["Rekaman ditemukan dari database", f"(n = {pr['identifikasi']})"] + (bungkus(db, 52) if db else []),
-         ["Rekaman dihapus sebelum skrining:", f"Rekaman duplikat (n = {pr['duplikat']})"]),
-        ("Skrining", ["Rekaman disaring", f"(n = {pr['disaring']})"],
-         ["Rekaman dikecualikan", f"(n = {pr['keluar_ja']})"]),
-        ("", ["Laporan dicari untuk diambil", f"(n = {pr['dicari']})"],
-         ["Laporan tidak berhasil diperoleh", f"(n = {pr['tidak_diperoleh']})"]),
-        ("", ["Laporan dinilai kelayakannya", f"(n = {pr['dinilai']})"],
-         ["Laporan dikecualikan:"] + [s for a, n in pr["alasan"] for s in bungkus(f"{a} (n = {n})", 50)]
-         + ([] if pr["alasan"] else [f"(n = {pr['keluar_ft']})"])),
-        ("Disertakan", ["Studi yang disertakan dalam tinjauan", f"(n = {pr['masuk']})"], None),
+         {"a": ["Rekaman dari database/register", f"(n = {pr['identifikasi']})"] + (bungkus(db, 44) if db else []),
+          "as": ["Dihapus sebelum skrining:", f"Duplikat (n = {pr['duplikat']})"],
+          "b": ["Rekaman dari metode lain", "(PDF diunggah langsung)", f"(n = {pr['lain_identifikasi']})"] if lain else None,
+          "bs": ["Duplikat PDF dihapus", f"(n = {pr['lain_duplikat']})"] if lain else None}),
+        ("Skrining",
+         {"a": ["Rekaman disaring (judul/abstrak)", f"(n = {pr['disaring']})"],
+          "as": ["Rekaman dikecualikan", f"(n = {pr['keluar_ja']})"],
+          "b": None, "bs": ["Dikecualikan dari judul/abstrak", f"(n = {pr['lain_keluar_ja']})"]
+          if lain and pr["lain_keluar_ja"] else None}),
+        ("",
+         {"a": ["Laporan dicari untuk diambil", f"(n = {pr['dicari']})"],
+          "as": ["Laporan tidak berhasil diperoleh", f"(n = {pr['tidak_diperoleh']})"],
+          "b": ["Laporan dicari untuk diambil", f"(n = {pr['lain_dicari']})"] if lain else None,
+          "bs": ["Laporan tidak berhasil diperoleh", "(n = 0)"] if lain else None}),
+        ("",
+         {"a": ["Laporan dinilai kelayakannya", f"(n = {pr['dinilai_a']})"],
+          "as": ["Laporan dikecualikan:"] + alasan(pr["alasan_a"], pr["keluar_ft_a"]),
+          "b": ["Laporan dinilai kelayakannya", f"(n = {pr['lain_dinilai']})"] if lain else None,
+          "bs": (["Laporan dikecualikan:"] + alasan(pr["lain_alasan"], pr["lain_keluar_ft"])) if lain else None}),
     ]
-    isi, y, posisi = [], 70, []
-    for tahap, utama, samping in baris:
-        h = max(len(utama), len(samping or [])) * TINGGI_BARIS + 2 * PAD
-        posisi.append((tahap, y, h, utama, samping))
-        y += h + 40
-    H = y - 10
+    isi, y, posisi = [], 110, []
+    for tahap, sel in baris:
+        h = max(len(v) for v in sel.values() if v) * TB + 2 * PAD
+        posisi.append((tahap, y, h, sel))
+        y += h + JARAK
+    akhir = ["Studi yang disertakan dalam tinjauan", f"(n = {pr['masuk']})"]
+    if lain:
+        akhir.append(f"dari database n = {pr['masuk_a']}; dari metode lain n = {pr['masuk_b']}")
+    h_akhir = len(akhir) * TB + 2 * PAD
+    y_akhir = y
+    H = y_akhir + h_akhir + 30
     isi.append(f'<rect width="{W}" height="{H}" fill="#ffffff"/>')
     judul = prot.get("judul_slr") or "Diagram alur PRISMA 2020"
-    isi.append(f'<text x="{W/2}" y="34" text-anchor="middle" font-size="16" font-weight="bold">{esc(judul[:110])}</text>')
+    isi.append(f'<text x="{W/2}" y="34" text-anchor="middle" font-size="16" font-weight="bold">{esc(potong(judul, 140))}</text>')
 
-    def kotak(x, yy, w, h, teks, tebal=False):
-        isi.append(f'<rect x="{x}" y="{yy}" width="{w}" height="{h}" rx="6" fill="#ffffff" stroke="#1f2933" '
+    def kotak(x, yy, w, h, teks, tebal=False, isi_warna="#ffffff"):
+        isi.append(f'<rect x="{x}" y="{yy}" width="{w}" height="{h}" rx="6" fill="{isi_warna}" stroke="#1f2933" '
                    f'stroke-width="{2.2 if tebal else 1.3}"/>')
         ty = yy + PAD + 13
         for i, t in enumerate(teks):
-            tebal_teks = ' font-weight="bold"' if t.startswith("(n =") else ""
-            isi.append(f'<text x="{x + w/2}" y="{ty + i*TINGGI_BARIS}" text-anchor="middle" font-size="13"'
-                       f'{tebal_teks}>{esc(t)}</text>')
+            tb = ' font-weight="bold"' if t.startswith("(n =") else ""
+            isi.append(f'<text x="{x + w/2}" y="{ty + i*TB}" text-anchor="middle" font-size="13"{tb}>{esc(t)}</text>')
 
-    # pita tahap di kiri
+    def panah(x1, y1, x2, y2):
+        isi.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#1f2933" stroke-width="1.3" marker-end="url(#panah)"/>')
+
+    # judul jalur
+    kotak(kol["a"][0], 56, kol["as"][0] + kol["as"][1] - kol["a"][0], 36,
+          ["Identifikasi studi melalui database dan register"], isi_warna="#e8eef9")
+    if lain:
+        kotak(kol["b"][0], 56, kol["bs"][0] + kol["bs"][1] - kol["b"][0], 36,
+              ["Identifikasi studi melalui metode lain"], isi_warna="#f2f3f5")
+    # pita tahap
     grup, i = [], 0
     while i < len(posisi):
-        nama = posisi[i][0]
         j = i + 1
         while j < len(posisi) and posisi[j][0] == "":
             j += 1
-        grup.append((nama, posisi[i][1], posisi[j - 1][1] + posisi[j - 1][2]))
+        grup.append((posisi[i][0], posisi[i][1], posisi[j - 1][1] + posisi[j - 1][2]))
         i = j
+    grup.append(("Disertakan", y_akhir, y_akhir + h_akhir))
     for nama, y0, y1 in grup:
-        isi.append(f'<rect x="{X_TAHAP}" y="{y0}" width="{W_TAHAP}" height="{y1 - y0}" rx="6" fill="#2557a7"/>')
-        isi.append(f'<text x="{X_TAHAP + W_TAHAP/2}" y="{(y0 + y1)/2 + 5}" text-anchor="middle" font-size="14" '
+        isi.append(f'<rect x="{X_T}" y="{y0}" width="{W_T}" height="{y1 - y0}" rx="6" fill="#2557a7"/>')
+        isi.append(f'<text x="{X_T + W_T/2}" y="{(y0 + y1)/2 + 5}" text-anchor="middle" font-size="14" '
                    f'font-weight="bold" fill="#ffffff">{esc(nama)}</text>')
-    for k, (tahap, yy, h, utama, samping) in enumerate(posisi):
-        kotak(X_UTAMA, yy, W_UTAMA, h, utama, tebal=(k == len(posisi) - 1))
-        if samping:
-            kotak(X_SAMPING, yy, W_SAMPING, h, samping)
-            isi.append(f'<line x1="{X_UTAMA + W_UTAMA}" y1="{yy + h/2}" x2="{X_SAMPING - 4}" y2="{yy + h/2}" '
-                       f'stroke="#1f2933" stroke-width="1.3" marker-end="url(#panah)"/>')
-        if k < len(posisi) - 1:
-            isi.append(f'<line x1="{X_UTAMA + W_UTAMA/2}" y1="{yy + h}" x2="{X_UTAMA + W_UTAMA/2}" '
-                       f'y2="{posisi[k+1][1] - 4}" stroke="#1f2933" stroke-width="1.3" marker-end="url(#panah)"/>')
+    for jalur, samping in (("a", "as"), ("b", "bs")):
+        utama = [(yy, h, sel) for _, yy, h, sel in posisi if sel.get(jalur)]
+        for k, (yy, h, sel) in enumerate(utama):
+            x, w = kol[jalur]
+            kotak(x, yy, w, h, sel[jalur])
+            if k + 1 < len(utama):
+                panah(x + w/2, yy + h, x + w/2, utama[k + 1][0] - 4)
+        for _, yy, h, sel in posisi:
+            if sel.get(samping):
+                xs, ws = kol[samping]
+                kotak(xs, yy, ws, h, sel[samping])
+                asal = sel.get(jalur)
+                if asal:
+                    panah(kol[jalur][0] + kol[jalur][1], yy + h/2, xs - 4, yy + h/2)
+                else:   # mis. eksklusi judul/abstrak jalur B: panah dari garis vertikal jalur B
+                    panah(kol[jalur][0] + kol[jalur][1]/2, yy + h/2, xs - 4, yy + h/2)
+        if utama:
+            x, w = kol[jalur]
+            yy, h, _ = utama[-1]
+            panah(x + w/2, yy + h, x + w/2, y_akhir - 4)
+    x_akhir = kol["a"][0]
+    w_akhir = (kol["b"][0] + kol["b"][1] - x_akhir) if lain else kol["a"][1]
+    kotak(x_akhir, y_akhir, w_akhir, h_akhir, akhir, tebal=True)
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
             f'font-family="Arial, Helvetica, sans-serif" fill="#1f2933">'
             '<defs><marker id="panah" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">'
@@ -884,23 +1040,23 @@ def statistik(db):
         item = sorted(n.items()) if urut_kunci else sorted(n.items(), key=lambda x: (-x[1], x[0].lower()))[:batas]
         return {"judul": judul, "item": item, "maks": max(n.values(), default=1)}
 
-    def pecah(teks):                    # "Indonesia; Malaysia, Pakistan" -> 3 nilai
-        return [x.strip() for x in re.split(r"[;,/]| dan | and ", teks or "") if x.strip()]
-
     grup = [
         hitung("Publikasi per tahun", lambda p: [bersih(p.get("tahun")) or "t.t."], urut_kunci=True),
         hitung("Jurnal / sumber terbanyak",
                lambda p: [bersih(p.get("jurnal")) or bersih(p.get("institusi")) or "(tidak diketahui)"]),
-        hitung("Negara / konteks", lambda p: pecah(p.get("negara")) or ["(belum diisi)"]),
+        hitung("Negara / konteks", lambda p: pecah_negara(p.get("negara"))),
         hitung("Desain / metode", lambda p: [p.get("desain").strip()] if (p.get("desain") or "").strip() else ["(belum diisi)"]),
         hitung("Tema", lambda p: daftar_tema(p) or ["(belum diberi tema)"]),
         hitung("Kualitas artikel", lambda p: [nilai_kualitas(p)[1] or "(belum dinilai)"]),
     ]
     if any(p.get("arah") for p in pakai):
         grup = [
-            hitung("Arah temuan: syariah vs konvensional", lambda p: [ARAH.get(p.get("arah") or "", "") or "(belum diisi)"]),
-            hitung("Arah temuan saat krisis", lambda p: [ARAH[p["arah_krisis"]]] if p.get("arah_krisis") else [], batas=10),
-            hitung("Konteks krisis yang diteliti", lambda p: [KRISIS.get(p.get("krisis") or "", "") or "(belum diisi)"]),
+            hitung("Arah temuan: syariah vs konvensional", lambda p: [ARAH[p["arah"]] if p.get("arah") in WARNA_ARAH else "(belum diisi)"]),
+            hitung("Arah temuan saat krisis (hanya artikel yang membahas krisis)",
+                   lambda p: ([ARAH[p["arah_krisis"]] if p.get("arah_krisis") in WARNA_ARAH else BELUM_KRISIS]
+                              if bahas_krisis(p) else []),
+                   batas=10),
+            hitung("Konteks krisis yang diteliti", lambda p: [KRISIS[p["krisis"]] if p.get("krisis") else "(belum diisi)"]),
         ] + grup
     return {"dasar": "artikel yang disertakan" if pakai is not db else "semua artikel (belum ada yang disertakan)",
             "jumlah": len(pakai), "grup": grup}
@@ -949,16 +1105,24 @@ def tambah_lembar_slr(wb, db):
 
     pr = hitung_prisma(db, muat_protokol())
     lembar("PRISMA 2020", [("Tahap", 22), ("Keterangan", 60), ("Jumlah (n)", 12)], [
-        ["Identifikasi", "Rekaman ditemukan dari database", pr["identifikasi"]],
-        ["Identifikasi", "Dihapus sebelum skrining (duplikat)", pr["duplikat"]],
-        ["Skrining", "Rekaman disaring (judul/abstrak)", pr["disaring"]],
-        ["Skrining", "Rekaman dikecualikan", pr["keluar_ja"]],
-        ["Skrining", "Laporan dicari untuk diambil (teks lengkap)", pr["dicari"]],
-        ["Skrining", "Laporan tidak berhasil diperoleh", pr["tidak_diperoleh"]],
-        ["Kelayakan", "Laporan dinilai kelayakannya", pr["dinilai"]],
-        ["Kelayakan", "Laporan dikecualikan (total)", pr["keluar_ft"]],
-        *[["Kelayakan", f"   - {a}", n] for a, n in pr["alasan"]],
+        ["Database: Identifikasi", "Rekaman dari database/register", pr["identifikasi"]],
+        ["Database: Identifikasi", "Dihapus sebelum skrining (duplikat)", pr["duplikat"]],
+        ["Database: Skrining", "Rekaman disaring (judul/abstrak)", pr["disaring"]],
+        ["Database: Skrining", "Rekaman dikecualikan", pr["keluar_ja"]],
+        ["Database: Skrining", "Laporan dicari untuk diambil (teks lengkap)", pr["dicari"]],
+        ["Database: Skrining", "Laporan tidak berhasil diperoleh", pr["tidak_diperoleh"]],
+        ["Database: Kelayakan", "Laporan dinilai kelayakannya", pr["dinilai_a"]],
+        ["Database: Kelayakan", "Laporan dikecualikan", pr["keluar_ft_a"]],
+        *[["Database: Kelayakan", f"   - {a}", n] for a, n in pr["alasan_a"]],
+        ["Metode lain: Identifikasi", "PDF diunggah langsung", pr["lain_identifikasi"]],
+        ["Metode lain: Identifikasi", "Duplikat PDF dihapus", pr["lain_duplikat"]],
+        ["Metode lain: Skrining", "Dikecualikan dari judul/abstrak", pr["lain_keluar_ja"]],
+        ["Metode lain: Kelayakan", "Laporan dinilai kelayakannya", pr["lain_dinilai"]],
+        ["Metode lain: Kelayakan", "Laporan dikecualikan", pr["lain_keluar_ft"]],
+        *[["Metode lain: Kelayakan", f"   - {a}", n] for a, n in pr["lain_alasan"]],
         ["Disertakan", "Studi yang disertakan dalam tinjauan", pr["masuk"]],
+        ["Disertakan", "   - dari database", pr["masuk_a"]],
+        ["Disertakan", "   - dari metode lain", pr["masuk_b"]],
         ["Catatan", "Belum disaring", pr["belum"]],
     ])
     prot = muat_protokol()
@@ -1055,6 +1219,11 @@ TEMPLATE = r"""
   .prisma .kotak b { font-size:15px; }
   .prisma .panah { grid-column:2; text-align:center; color:#2557a7; font-size:18px; line-height:1; margin:-6px 0; }
   .prisma .kosong-sel { grid-column:3; }
+  .prisma-2 { grid-template-columns: 100px repeat(4, minmax(150px, 1fr)); min-width:820px; }
+  .prisma-2.satu-jalur { grid-template-columns: 100px repeat(2, minmax(150px, 1fr)); min-width:0; }
+  .prisma-2 .kepala-jalur { grid-column: span 2; background:#e8eef9; color:#2557a7; font-weight:700; font-size:12.5px; border-radius:8px; padding:8px 10px; text-align:center; }
+  .prisma-2 .kepala-jalur.lain { background:#f2f3f5; color:#4a5363; }
+  .prisma-2 .kotak.disertakan { grid-column: 2 / -1; border-width:2.5px; text-align:center; }
   .batang { display:grid; grid-template-columns: minmax(80px, 42%) 1fr 32px; gap:6px 10px; align-items:center; font-size:13px; }
   .batang .isi { background:linear-gradient(90deg,#4f6ef7,#7b93ff); height:14px; border-radius:7px; min-width:4px; }
   .dua-kolom { display:grid; grid-template-columns: 1fr 1fr; gap:24px; }
@@ -1107,7 +1276,11 @@ TEMPLATE = r"""
   ul.vote li span { margin-left:auto; color:#7b8597; white-space:nowrap; }
   ul.vote i, i.titik { display:inline-block; width:11px; height:11px; border-radius:3px; flex:none; }
   .tabel-negara { table-layout:auto !important; }
-  .tabel-negara td:not(:first-child), .tabel-negara th:not(:first-child) { text-align:center; width:34px; }
+  .tabel-negara td:not(:first-child), .tabel-negara th:not(:first-child) { text-align:center; width:58px; }
+  .tabel-negara th .sgk { display:block; font-size:10.5px; font-weight:600; color:#5b6474; margin-top:3px; text-transform:none; letter-spacing:0; white-space:nowrap; }
+  .pilih-inline { display:flex; flex-wrap:wrap; gap:6px 20px; margin:8px 0 12px; }
+  .pilih-inline label { display:flex; align-items:center; gap:6px; font-weight:400; margin:0; cursor:pointer; }
+  .pilih-inline input { width:auto; margin:0; }
   @media (max-width: 700px) { ul.vote { grid-template-columns:1fr; } }
   .baris-dasbor .kartu { margin-bottom:20px; }
   .grafik { width:100%; height:auto; font-size:11px; fill:#7b8597; }
@@ -1222,7 +1395,7 @@ TEMPLATE = r"""
       {% if dasbor.terbaru %}
       <table class="tabel-kecil"><thead><tr><th>Judul</th><th>Tahun</th><th>Status SLR</th></tr></thead><tbody>
       {% for p in dasbor.terbaru %}{% set s = p.slr or '' %}
-        <tr><td><b>{{ (p.judul or p.file)|replace('&amp;', '&') }}</b><br><span class="catatan">{{ (p.jurnal or '')|replace('&amp;', '&') }}</span></td><td>{{ p.tahun or 't.t.' }}</td>
+        <tr><td><b>{{ (p.judul or p.file) }}</b><br><span class="catatan">{{ (p.jurnal or '') }}</span></td><td>{{ p.tahun or 't.t.' }}</td>
             <td><span class="slr slr-{{ s or 'belum' }}">{{ status_slr[s] }}</span></td></tr>
       {% endfor %}</tbody></table>
       {% else %}<p class="kosong">Belum ada artikel.</p>{% endif %}
@@ -1257,10 +1430,10 @@ TEMPLATE = r"""
     <div class="kartu">
       <h2>Arah temuan per negara</h2>
       <div class="gulir-x"><table class="tabel-kecil tabel-negara"><thead><tr><th>Negara</th>
-        {% for k, w in warna_arah.items() %}<th title="{{ arah[k] }}"><i class="titik" style="background:{{ w }}"></i></th>{% endfor %}</tr></thead><tbody>
+        {% for k, w in warna_arah.items() %}<th scope="col" title="{{ arah[k] }}" aria-label="{{ arah[k] }}"><i class="titik" style="background:{{ w }}" aria-hidden="true"></i><span class="sgk">{{ arah_singkat[k] }}</span></th>{% endfor %}</tr></thead><tbody>
       {% for n, baris in v.negara %}<tr><td>{{ n }}</td>{% for k in warna_arah %}<td>{{ baris[k] or '' }}</td>{% endfor %}</tr>{% endfor %}
       </tbody></table></div>
-      <p class="catatan">Satu artikel multi-negara dihitung di setiap negaranya. Warna kolom sama dengan legenda di kiri.</p>
+      <p class="catatan">Satu artikel multi-negara dihitung di setiap negaranya. Kolom: Syariah = syariah lebih baik; Sama = tidak berbeda signifikan; Konv. = konvensional lebih baik; Camp. = campuran; Tdk band. = tidak membandingkan langsung.</p>
     </div>
   </div>
   {% endif %}
@@ -1409,11 +1582,15 @@ TEMPLATE = r"""
 
 <div class="kartu" id="kesimpulan">
   <h2>3. Kesimpulan Keseluruhan</h2>
-  <p class="catatan">Menggabungkan semua penelitian yang <b>sudah diringkas</b> ({{ jumlah_ringkas }} dari {{ daftar|length }}) menjadi sintesis: persamaan, perbedaan, research gap, dan saran. <b>&#9888;&#65039; Tombol ini memakai Claude (kuota/token langganan).</b></p>
+  <p class="catatan">Menyintesis penelitian menjadi gambaran umum, tabel perbandingan, jawaban pertanyaan penelitian, persamaan, perbedaan, research gap, dan saran. Topik dan pertanyaan penelitian diambil dari <a href="#protokol">Protokol SLR</a>. <b>&#9888;&#65039; Tombol ini memakai Claude (kuota/token langganan).</b></p>
+  <div class="pilih-inline">
+    <label><input type="radio" name="cakupan-kesimpulan" value="disertakan" {% if jumlah_slr['masuk'] %}checked{% else %}disabled{% endif %}> Hanya yang <b>Disertakan dalam SLR</b> ({{ jumlah_slr['masuk'] }})</label>
+    <label><input type="radio" name="cakupan-kesimpulan" value="semua" {% if not jumlah_slr['masuk'] %}checked{% endif %}> Semua yang sudah diringkas ({{ jumlah_ringkas }} dari {{ daftar|length }})</label>
+  </div>
   <button onclick="kesimpulan(this)" {% if jumlah_ringkas < 1 or not claude_ada %}disabled{% endif %}>Buat Kesimpulan Keseluruhan</button>
   <div class="status" id="status-kesimpulan"></div>
   {% if kesimpulan_html %}
-    <p class="catatan">Terakhir dibuat: {{ kesimpulan_waktu }}</p>
+    <p class="catatan">Terakhir dibuat: {{ kesimpulan_waktu }}{% if kesimpulan_info %} &middot; dasar: {{ 'artikel Disertakan' if kesimpulan_info.cakupan == 'disertakan' else 'semua yang diringkas' }} ({{ kesimpulan_info.jumlah }} artikel){% endif %}</p>
     <div class="ringkasan">{{ kesimpulan_html|safe }}</div>
   {% endif %}
 </div>
@@ -1424,14 +1601,19 @@ TEMPLATE = r"""
     <p class="kosong">Belum ada penelitian.</p>
   {% else %}
   <p class="catatan">Diurutkan menurut abjad nama penulis. Data diambil otomatis saat "Ringkas"; perbaiki lewat "Edit data" di daftar penelitian.</p>
+  <div class="pilih-inline">
+    <label><input type="radio" name="cakupan-pustaka" value="slr" onchange="saringPustaka()" {% if jumlah_slr['masuk'] %}checked{% else %}disabled{% endif %}> Hanya yang lolos SLR ({{ jumlah_slr['masuk'] }})</label>
+    <label><input type="radio" name="cakupan-pustaka" value="semua" onchange="saringPustaka()" {% if not jumlah_slr['masuk'] %}checked{% endif %}> Semua PDF ({{ pustaka|length }})</label>
+    <label><input type="checkbox" id="pustaka-bersih" onchange="saringPustaka()" checked> Sembunyikan entri bermasalah (Anonim / tanpa judul / duplikat)</label>
+  </div>
   <div class="deret">
-    <button onclick="salinPustaka(this)">Salin (siap tempel ke Word)</button>
-    <a class="tombol" style="background:#fff;color:var(--biru);border:1px solid var(--biru)" href="{{ url_for('unduh_pustaka') }}">Unduh .txt</a>
+    <button onclick="salinPustaka(this)">Salin <span id="jumlah-pustaka"></span> entri (siap tempel ke Word)</button>
+    <a class="tombol" id="unduh-pustaka" style="background:#fff;color:var(--biru);border:1px solid var(--biru)" href="{{ url_for('unduh_pustaka') }}">Unduh .txt</a>
     <span class="catatan" id="status-salin"></span>
   </div>
   <div class="pustaka" id="daftar-pustaka">
     {% for p in pustaka %}
-      <p><span class="ref">{{ p.apa }}</span>{% if p.kurang %} <span class="peringatan">(belum ada: {{ p.kurang|join(', ') }})</span>{% endif %}</p>
+      <p data-slr="{{ p.slr or '' }}" data-layak="{{ 1 if p.layak else 0 }}"><span class="ref">{{ p.apa }}</span>{% if not p.layak %} <span class="peringatan">({% if p.slr == 'keluar' and (p.alasan or '').startswith('Duplikat') %}duplikat{% else %}entri bermasalah{% endif %})</span>{% endif %}{% if p.kurang %} <span class="peringatan">(belum ada: {{ p.kurang|join(', ') }})</span>{% endif %}</p>
     {% endfor %}
   </div>
   {% endif %}
@@ -1549,28 +1731,40 @@ TEMPLATE = r"""
     <a class="catatan" href="{{ url_for('unduh_prisma_svg') }}" target="_blank">lihat pratinjau</a>
   </div>
   {% for w in prisma.peringatan %}<p class="peringatan">&#9888;&#65039; {{ w }}</p>{% endfor %}
-  <div class="prisma">
+  <p class="catatan">Jalur kiri: rekaman hasil pencarian database yang diimpor di bagian 7 (dan angka manual di Protokol). Jalur kanan: PDF yang diunggah langsung di bagian 1 dan tidak cocok dengan rekaman yang lolos skrining{% if prisma.manual %} &mdash; <b>saat ini digabung ke jalur database karena angka manual di Protokol SLR diisi</b>{% endif %}.</p>
+  {% set lain = prisma.lain_identifikasi > 0 %}
+  <div class="gulir-x"><div class="prisma prisma-2{% if not lain %} satu-jalur{% endif %}">
+    <div></div><div class="kepala-jalur">Identifikasi melalui database dan register</div>
+    {% if lain %}<div class="kepala-jalur lain">Identifikasi melalui metode lain (PDF diunggah langsung)</div>{% endif %}
+
     <div class="tahap">Identifikasi</div>
-    <div class="kotak">Rekaman ditemukan dari database<br><b>n = {{ prisma.identifikasi }}</b>{% if protokol.database %}<br><span class="catatan">{{ protokol.database }}</span>{% endif %}</div>
+    <div class="kotak">Rekaman dari database/register<br><b>n = {{ prisma.identifikasi }}</b>{% if protokol.database %}<br><span class="catatan">{{ protokol.database }}</span>{% endif %}</div>
     <div class="kotak keluar">Dihapus sebelum skrining:<br>Rekaman duplikat <b>n = {{ prisma.duplikat }}</b></div>
-    <div></div><div class="panah">&darr;</div><div class="kosong-sel"></div>
+    {% if lain %}<div class="kotak">PDF diunggah langsung<br><b>n = {{ prisma.lain_identifikasi }}</b></div>
+    <div class="kotak keluar">Duplikat PDF dihapus<br><b>n = {{ prisma.lain_duplikat }}</b></div>{% endif %}
+
     <div class="tahap">Skrining</div>
     <div class="kotak">Rekaman disaring (judul/abstrak)<br><b>n = {{ prisma.disaring }}</b></div>
     <div class="kotak keluar">Rekaman dikecualikan<br><b>n = {{ prisma.keluar_ja }}</b></div>
-    <div></div><div class="panah">&darr;</div><div class="kosong-sel"></div>
+    {% if lain %}<div></div><div class="kotak keluar">{% if prisma.lain_keluar_ja %}Dikecualikan dari judul/abstrak<br><b>n = {{ prisma.lain_keluar_ja }}</b>{% else %}<span class="catatan">(tidak ada skrining judul/abstrak terpisah)</span>{% endif %}</div>{% endif %}
+
     <div class="tahap">Skrining</div>
     <div class="kotak">Laporan dicari untuk diambil<br><b>n = {{ prisma.dicari }}</b></div>
     <div class="kotak keluar">Laporan tidak berhasil diperoleh<br><b>n = {{ prisma.tidak_diperoleh }}</b></div>
-    <div></div><div class="panah">&darr;</div><div class="kosong-sel"></div>
+    {% if lain %}<div class="kotak">Laporan dicari untuk diambil<br><b>n = {{ prisma.lain_dicari }}</b></div>
+    <div class="kotak keluar">Laporan tidak berhasil diperoleh<br><b>n = 0</b></div>{% endif %}
+
     <div class="tahap">Kelayakan</div>
-    <div class="kotak">Laporan dinilai kelayakannya (teks lengkap)<br><b>n = {{ prisma.dinilai }}</b>{% if prisma.belum %}<br><span class="peringatan">termasuk {{ prisma.belum }} yang belum diputuskan</span>{% endif %}</div>
-    <div class="kotak keluar">Laporan dikecualikan <b>n = {{ prisma.keluar_ft }}</b>
-      {% for a, n in prisma.alasan %}<br>&bull; {{ a }} (n = {{ n }}){% endfor %}</div>
-    <div></div><div class="panah">&darr;</div><div class="kosong-sel"></div>
+    <div class="kotak">Laporan dinilai kelayakannya<br><b>n = {{ prisma.dinilai_a }}</b></div>
+    <div class="kotak keluar">Laporan dikecualikan <b>n = {{ prisma.keluar_ft_a }}</b>
+      {% for a, n in prisma.alasan_a %}<br>&bull; {{ a }} (n = {{ n }}){% endfor %}</div>
+    {% if lain %}<div class="kotak">Laporan dinilai kelayakannya<br><b>n = {{ prisma.lain_dinilai }}</b>{% if prisma.belum %}<br><span class="peringatan">termasuk {{ prisma.belum }} yang belum diputuskan</span>{% endif %}</div>
+    <div class="kotak keluar">Laporan dikecualikan <b>n = {{ prisma.lain_keluar_ft }}</b>
+      {% for a, n in prisma.lain_alasan %}<br>&bull; {{ a }} (n = {{ n }}){% endfor %}</div>{% endif %}
+
     <div class="tahap">Disertakan</div>
-    <div class="kotak" style="border-width:2.5px">Studi yang disertakan dalam tinjauan<br><b>n = {{ prisma.masuk }}</b></div>
-    <div></div>
-  </div>
+    <div class="kotak disertakan">Studi yang disertakan dalam tinjauan <b>n = {{ prisma.masuk }}</b>{% if lain %}<br><span class="catatan">dari database n = {{ prisma.masuk_a }} &middot; dari metode lain n = {{ prisma.masuk_b }}</span>{% endif %}</div>
+  </div></div>
 </div>
 
 <div class="kartu" id="statistik">
@@ -1625,7 +1819,7 @@ function cariArtikel(q) {
   window.addEventListener("scroll", tandai, {passive: true}); tandai();
 })();
 
-async function kirim(url, tombol, statusId) {
+async function kirim(url, tombol, statusId, isi) {
   const status = document.getElementById(statusId);
   document.querySelectorAll("button").forEach(b => b.disabled = true);
   const mulai = Date.now();
@@ -1635,7 +1829,7 @@ async function kirim(url, tombol, statusId) {
   };
   tampil(); const t = setInterval(tampil, 1000);
   try {
-    const r = await fetch(url, { method: "POST" });
+    const r = await fetch(url, { method: "POST", body: isi || null });
     const data = await r.json();
     clearInterval(t);
     if (data.ok) { location.reload(); return; }
@@ -1646,8 +1840,22 @@ async function kirim(url, tombol, statusId) {
   }
   document.querySelectorAll("button").forEach(b => b.disabled = false);
 }
+function saringPustaka() {
+  const pilih = document.querySelector('input[name="cakupan-pustaka"]:checked');
+  const cakupan = pilih ? pilih.value : "semua";
+  const bersih = document.getElementById("pustaka-bersih").checked;
+  let n = 0;
+  document.querySelectorAll("#daftar-pustaka p").forEach(p => {
+    const tampil = (cakupan === "semua" || p.dataset.slr === "masuk") && (!bersih || p.dataset.layak === "1");
+    p.style.display = tampil ? "" : "none";
+    if (tampil) n++;
+  });
+  document.getElementById("jumlah-pustaka").textContent = n;
+  document.getElementById("unduh-pustaka").href = "/unduh/daftar-pustaka.txt?cakupan=" + cakupan + "&bersih=" + (bersih ? 1 : 0);
+}
+if (document.getElementById("daftar-pustaka")) saringPustaka();
 async function salinPustaka(tombol) {
-  const refs = [...document.querySelectorAll("#daftar-pustaka .ref")];
+  const refs = [...document.querySelectorAll("#daftar-pustaka p")].filter(p => p.style.display !== "none").map(p => p.querySelector(".ref"));
   const htmlTeks = refs.map(r => '<p style="margin-left:0.5in;text-indent:-0.5in;font-family:Times New Roman;font-size:12pt;line-height:2">' + r.innerHTML + '</p>').join("");
   const polos = refs.map(r => r.innerText).join("\n\n");
   const status = document.getElementById("status-salin");
@@ -1796,7 +2004,10 @@ async function cekSemua() {
   el.innerHTML = isi;
 }
 cekSemua();
-function kesimpulan(tombol) { kirim("/kesimpulan", tombol, "status-kesimpulan"); }
+function kesimpulan(tombol) {
+  const pilih = document.querySelector('input[name="cakupan-kesimpulan"]:checked');
+  kirim("/kesimpulan", tombol, "status-kesimpulan", new URLSearchParams({cakupan: pilih ? pilih.value : ""}));
+}
 </script>
 </body>
 </html>
@@ -1857,28 +2068,55 @@ WARNA_ARAH = {"syariah": "#1aa179", "sama": "#4f6ef7", "konvensional": "#ff7a59"
               "campuran": "#f5b83d", "tidak": "#b8c0cc"}
 
 
+ARAH_SINGKAT = {"syariah": "Syariah", "sama": "Sama", "konvensional": "Konv.", "campuran": "Camp.",
+                "tidak": "Tdk band.", "belum": "Belum"}
+BELUM_KRISIS = "Belum dikategorikan"
+
+
 def pecah_negara(teks):
+    """Memecah 'Malaysia, Indonesia dan Pakistan' jadi 3 negara, tetapi pemisah di dalam tanda kurung
+    diabaikan: '22 negara (OKI dan non-OKI)' tetap 1 entri."""
     teks = (teks or "").strip()
-    if not teks:
-        return ["(belum diisi)"]
-    if re.match(r"^\d+\s+negara", teks):
-        return [teks]
-    return [n.strip() for n in re.split(r",|;|\bdan\b", teks) if n.strip()]
+    bagian, kini, dalam, i = [], "", 0, 0
+    while i < len(teks):
+        c = teks[i]
+        if dalam == 0:
+            m = re.match(r"[,;/]|\s+(dan|and|&)\s+", teks[i:], flags=re.I)
+            if m:
+                bagian.append(kini)
+                kini, i = "", i + m.end()
+                continue
+        if c == "(":
+            dalam += 1
+        elif c == ")":
+            dalam = max(dalam - 1, 0)
+        kini += c
+        i += 1
+    bagian.append(kini)
+    return [b.strip() for b in bagian if b.strip()] or ["(belum diisi)"]
+
+
+def bahas_krisis(p):
+    return (p.get("krisis") or "") not in ("", "tidak") or bool(p.get("arah_krisis"))
 
 
 def vote_counting(db):
     masuk = [p for p in db if p.get("slr") == "masuk"]
-    def hitung(kunci):
+    def hitung(kunci, daftar, cadangan=None):
         baris = []
         for k in WARNA_ARAH:
-            n = sum(1 for p in masuk if p.get(kunci) == k)
-            if n:
-                baris.append({"kunci": k, "label": ARAH[k], "n": n, "warna": WARNA_ARAH[k],
-                              "persen": round(n / len(masuk) * 100) if masuk else 0,
-                              "artikel": [p for p in masuk if p.get(kunci) == k]})
+            kena = [p for p in daftar if p.get(kunci) == k]
+            if kena:
+                baris.append({"kunci": k, "label": ARAH[k], "n": len(kena), "warna": WARNA_ARAH[k],
+                              "persen": round(len(kena) / len(daftar) * 100), "artikel": kena})
+        sisa = [p for p in daftar if p.get(kunci) not in WARNA_ARAH]
+        if cadangan and sisa:
+            baris.append({"kunci": "belum", "label": cadangan, "n": len(sisa), "warna": "#dfe3ea",
+                          "persen": round(len(sisa) / len(daftar) * 100), "artikel": sisa})
         return baris
-    arah = hitung("arah")
-    krisis = hitung("arah_krisis")
+    arah = hitung("arah", masuk)
+    krisis_daftar = [p for p in masuk if bahas_krisis(p)]
+    krisis = hitung("arah_krisis", krisis_daftar, cadangan=BELUM_KRISIS)
     negara = {}
     for p in masuk:
         for n in pecah_negara(p.get("negara")):
@@ -1888,7 +2126,7 @@ def vote_counting(db):
     negara = sorted(negara.items(), key=lambda x: (-sum(x[1].values()), x[0]))
     return {"masuk": masuk, "arah": arah, "krisis": krisis, "negara": negara,
             "terisi": sum(1 for p in masuk if p.get("arah")),
-            "n_krisis": sum(1 for p in masuk if p.get("krisis") not in ("", None, "tidak"))}
+            "n_krisis": len(krisis_daftar)}
 
 
 def dasbor(db, rekaman, pr, riwayat):
@@ -1932,8 +2170,11 @@ def beranda():
     if KESIMPULAN_FILE.exists():
         kes_html = html(KESIMPULAN_FILE.read_text(encoding="utf-8"))
         kes_waktu = datetime.fromtimestamp(KESIMPULAN_FILE.stat().st_mtime).strftime("%d-%m-%Y %H:%M")
+    info_file = DATA / "kesimpulan_info.json"
+    kes_info = json.loads(info_file.read_text(encoding="utf-8")) if info_file.exists() else None
     for p in db:
         p["apa"] = apa(p)
+        p["layak"] = pustaka_layak(p)
         p["kurang"] = data_kurang(p)
         p["kualitas_total"], p["kualitas_kat"] = nilai_kualitas(p)
         p["tema_list"] = daftar_tema(p)
@@ -1945,11 +2186,11 @@ def beranda():
     return render_template_string(
         TEMPLATE, daftar=db, kolom=KOLOM, pustaka=urut_pustaka(db), pesan=request.args.get("pesan", ""),
         claude_ada=bool(cari_claude()), jumlah_ringkas=sum(1 for p in db if p["ringkasan_html"]),
-        kesimpulan_html=kes_html, kesimpulan_waktu=kes_waktu, folder_rapi=str(FOLDER_RAPI),
+        kesimpulan_html=kes_html, kesimpulan_waktu=kes_waktu, kesimpulan_info=kes_info, folder_rapi=str(FOLDER_RAPI),
         galat_excel=status_excel["galat"],
         jumlah_rapi=sum(1 for p in db if p.get("file_rapi") and (FOLDER_RAPI / p["file_rapi"]).exists()),
         status_slr=STATUS_SLR, tahap=TAHAP, ekstraksi=EKSTRAKSI, alasan_umum=ALASAN, sintesis=SINTESIS,
-        warna_arah=WARNA_ARAH, arah=ARAH,
+        warna_arah=WARNA_ARAH, arah=ARAH, arah_singkat=ARAH_SINGKAT,
         kualitas=KUALITAS, skor_kualitas=SKOR_KUALITAS,
         semua_tema=sorted({t for p in db for t in p["tema_list"]}, key=str.lower),
         jumlah_slr={k: sum(1 for p in db if (p.get("slr") or "") == k) for k in STATUS_SLR},
@@ -2268,15 +2509,15 @@ def data_crossref(doi):
     jenis = {"journal-article": "jurnal", "proceedings-article": "prosiding", "book": "buku",
              "book-chapter": "buku", "monograph": "buku", "dissertation": "disertasi"}.get(w.get("type"), "jurnal")
     return {
-        "judul": rapikan_kapital((w.get("title") or [""])[0]),
+        "judul": rapikan_kapital(bersihkan_teks((w.get("title") or [""])[0])),
         "penulis": gabung_penulis([nama_apa(a) for a in w.get("author", [])]),
         "tahun": str(tanggal[0][0] or ""),
         "jenis": jenis,
-        "jurnal": (w.get("container-title") or [""])[0],
-        "volume": w.get("volume", ""),
-        "nomor": w.get("issue", ""),
-        "halaman": w.get("page", ""),
-        "doi": doi,
+        "jurnal": bersihkan_teks((w.get("container-title") or [""])[0]),
+        "volume": bersihkan_teks(w.get("volume", "")),
+        "nomor": bersihkan_teks(w.get("issue", "")),
+        "halaman": rapikan_halaman(w.get("page", "")),
+        "doi": bersihkan_doi(doi),
     }
 
 
@@ -2308,11 +2549,11 @@ def nama_rapi(p):
     if not (penulis or judul):
         return ""
     awal = f"{penulis or 'Anonim'} ({tahun})"
-    sisa = 170 - len(awal) - len(jurnal) - 6               # batas aman panjang nama file Windows
-    if judul and len(judul) > max(sisa, 60):
-        judul = judul[:max(sisa, 60)].rsplit(" ", 1)[0].rstrip(" ,;-") + "..."
+    jurnal = potong(jurnal, 70)
+    sisa = 190 - len(awal) - len(jurnal) - 6               # batas aman panjang nama file Windows
+    judul = potong(judul, max(sisa, 50))
     bagian = [awal] + [b for b in (judul, jurnal) if b]
-    return " - ".join(bagian)[:200] + ".pdf"
+    return " - ".join(bagian) + ".pdf"
 
 
 def rapikan_entri(p, db):
@@ -2483,33 +2724,72 @@ def ringkas(pid):
     return jsonify(ok=not galat, galat=galat)
 
 
+KESIMPULAN_PER_ARTIKEL = 2500      # karakter ringkasan per artikel yang dikirim ke Claude
+
+
+def bahan_kesimpulan(db, cakupan):
+    """Menyusun bahan sintesis. cakupan: 'disertakan' (status SLR Disertakan) atau 'semua' (semua yang sudah diringkas)."""
+    bagian = []
+    pilih = [p for p in db if p.get("slr") == "masuk"] if cakupan == "disertakan" else db
+    for p in urut_pustaka(pilih):
+        f = RINGKASAN / f"{p['id']}.md"
+        ringkas = f.read_text(encoding="utf-8").strip() if f.exists() else ""
+        ekstrak = [f"- {label}: {p[k]}" for k, label in EKSTRAKSI if (p.get(k) or "").strip()]
+        ekstrak += [f"- {label}: {pil[p[k]]}" for k, label, pil in SINTESIS if p.get(k)]
+        if not (ringkas or ekstrak):
+            continue
+        kat = nilai_kualitas(p)[1]
+        if kat:
+            ekstrak.append(f"- Kualitas: {kat}")
+        if len(ringkas) > KESIMPULAN_PER_ARTIKEL:
+            ringkas = potong(ringkas, KESIMPULAN_PER_ARTIKEL)
+        label = f"{sitasi(p)} - {bersih(p.get('judul')) or p['file']}"
+        bagian.append(f"### Penelitian {len(bagian) + 1}: {label}\n" + "\n".join(ekstrak) +
+                      ("\n\n" + ringkas if ringkas else ""))
+    return bagian
+
+
 @app.route("/kesimpulan", methods=["POST"])
 def kesimpulan():
     db = muat_db()
-    bagian = []
-    for i, p in enumerate(db, 1):
-        f = RINGKASAN / f"{p['id']}.md"
-        if f.exists():
-            label = f"{p.get('penulis') or 'Penulis tidak diketahui'} ({p.get('tahun') or 't.t.'}) - {p.get('judul') or p['file']}"
-            bagian.append(f"### Penelitian {i}: {label}\n{f.read_text(encoding='utf-8')}")
+    cakupan = request.form.get("cakupan") or ("disertakan" if any(p.get("slr") == "masuk" for p in db) else "semua")
+    bagian = bahan_kesimpulan(db, cakupan)
     if not bagian:
-        return jsonify(ok=False, galat="Belum ada penelitian yang diringkas. Klik 'Ringkas' dulu.")
+        return jsonify(ok=False, galat="Tidak ada penelitian yang bisa disintesis untuk pilihan ini "
+                                       "(belum diringkas / belum ada yang Disertakan).")
+    prot = muat_protokol()
+    konteks = []
+    if prot.get("judul_slr"):
+        konteks.append(f"Topik tinjauan: {prot['judul_slr']}")
+    if prot.get("pertanyaan"):
+        konteks.append(f"Pertanyaan penelitian:\n{prot['pertanyaan']}")
+    if prot.get("inklusi"):
+        konteks.append(f"Kriteria inklusi:\n{prot['inklusi']}")
+    dasar = ("artikel yang DISERTAKAN dalam SLR" if cakupan == "disertakan"
+             else "semua artikel yang sudah diringkas (termasuk yang belum/tidak disertakan)")
     prompt = (
-        "Kamu adalah asisten penelitian psikologi. Berikut ringkasan beberapa penelitian terdahulu.\n"
-        "Buat SINTESIS dalam BAHASA INDONESIA, format Markdown, dengan bagian:\n\n"
-        "## Gambaran Umum\n(2-4 kalimat tentang topik bersama penelitian-penelitian ini)\n\n"
-        "## Tabel Perbandingan\n(tabel Markdown: Penulis (Tahun) | Tujuan | Desain | Sampel | Alat Ukur | Hasil Utama)\n\n"
+        "Kamu adalah asisten peneliti untuk systematic literature review (SLR). Sesuaikan istilah dan analisis "
+        "dengan bidang studi pada topik di bawah; jangan mengasumsikan bidang lain.\n\n"
+        + ("\n\n".join(konteks) + "\n\n" if konteks else "")
+        + f"Berikut data {len(bagian)} {dasar}. Buat SINTESIS LINTAS STUDI dalam BAHASA INDONESIA, format Markdown, "
+        "dengan bagian:\n\n"
+        "## Gambaran Umum\n(2-4 kalimat: cakupan studi, negara, periode, dan metode)\n\n"
+        "## Tabel Perbandingan\n(tabel Markdown: Penulis (Tahun) | Negara/Konteks | Desain & Sampel | "
+        "Ukuran/Variabel Utama | Hasil Utama; satu baris per studi)\n\n"
+        "## Jawaban atas Pertanyaan Penelitian\n(satu subbagian per pertanyaan penelitian jika ada)\n\n"
         "## Persamaan\n\n## Perbedaan\n\n## Research Gap (Celah Penelitian)\n\n"
         "## Saran untuk Penelitian Berikutnya\n\n## Kesimpulan\n\n"
-        "Sebut penelitian dengan format (Penulis, Tahun). Gunakan HANYA informasi dari ringkasan. "
-        "Jangan mengarang. Langsung tulis sintesisnya tanpa kalimat pembuka.\n\n"
-        "===== RINGKASAN PENELITIAN =====\n\n" + "\n\n".join(bagian)
+        "Aturan: sebut penelitian dengan format (Penulis, Tahun). Gunakan HANYA informasi dari data di bawah. "
+        "Jangan mengarang angka. Format list: beri satu baris kosong sebelum setiap list, dan menjorokkan list "
+        "bersarang tepat 4 spasi. Langsung tulis sintesisnya tanpa kalimat pembuka.\n\n"
+        "===== DATA PENELITIAN =====\n\n" + "\n\n".join(bagian)
     )
     try:
         hasil = jalankan_claude(prompt[:MAKS_KARAKTER * 2])
     except Exception as e:
         return jsonify(ok=False, galat=str(e))
     KESIMPULAN_FILE.write_text(hasil, encoding="utf-8")
+    (DATA / "kesimpulan_info.json").write_text(json.dumps({"cakupan": cakupan, "jumlah": len(bagian)}), encoding="utf-8")
     return jsonify(ok=True)
 
 
@@ -2521,7 +2801,9 @@ def edit(pid):
         if p:
             manual = set(p.get("manual", []))
             for kunci, _, _ in KOLOM:
-                baru = request.form.get(kunci, "").strip()
+                baru = bersihkan_teks(request.form.get(kunci, ""))
+                if kunci == "halaman":
+                    baru = rapikan_halaman(baru)
                 if baru != (p.get(kunci) or ""):
                     p[kunci] = baru
                     if baru:
@@ -2657,11 +2939,20 @@ def buat_draf(db):
     # ---------------- HASIL ----------------
     tambah("<h2>BAB IV HASIL DAN PEMBAHASAN</h2>")
     tambah("<h3>4.1 Hasil seleksi studi</h3>")
-    alasan = "; ".join(f"{e(a)} ({n})" for a, n in pr["alasan"]) or "-"
-    tambah(f"<p>Pencarian menghasilkan {pr['identifikasi']} rekaman. Setelah {pr['duplikat']} duplikat dihapus, "
-           f"{pr['disaring']} rekaman disaring berdasarkan judul dan abstrak dan {pr['keluar_ja']} di antaranya "
-           f"dikeluarkan. Sebanyak {pr['dinilai']} artikel teks lengkap dinilai kelayakannya; {pr['keluar_ft']} "
-           f"dikeluarkan dengan alasan: {alasan}. Akhirnya {pr['masuk']} artikel disertakan dalam sintesis.</p>")
+    al = lambda d: "; ".join(f"{e(a)} ({n})" for a, n in d) or "-"
+    tambah(f"<p>Pencarian pada database menghasilkan {pr['identifikasi']} rekaman. Setelah {pr['duplikat']} duplikat "
+           f"dihapus, {pr['disaring']} rekaman disaring berdasarkan judul dan abstrak dan {pr['keluar_ja']} di antaranya "
+           f"dikeluarkan. Dari {pr['dicari']} laporan yang dicari, {pr['tidak_diperoleh']} tidak berhasil diperoleh "
+           f"teks lengkapnya, sehingga {pr['dinilai_a']} laporan dinilai kelayakannya; {pr['keluar_ft_a']} dikeluarkan "
+           f"({al(pr['alasan_a'])}).</p>")
+    if pr["lain_identifikasi"]:
+        ja_lain = f" dan {pr['lain_keluar_ja']} dikecualikan dari judul/abstrak" if pr["lain_keluar_ja"] else ""
+        tambah(f"<p>Selain itu, {pr['lain_identifikasi']} artikel diperoleh melalui metode lain (penelusuran manual dan "
+               f"unggahan PDF langsung). Setelah {pr['lain_duplikat']} duplikat dihapus{ja_lain}, "
+               f"{pr['lain_dinilai']} laporan dinilai kelayakannya dan {pr['lain_keluar_ft']} dikeluarkan "
+               f"({al(pr['lain_alasan'])}).</p>")
+    tambah(f"<p>Secara keseluruhan, {pr['masuk']} studi disertakan dalam sintesis "
+           f"({pr['masuk_a']} dari database dan {pr['masuk_b']} dari metode lain).</p>")
     if pr["peringatan"]:
         tambah("<p class='catatan'>Catatan untuk diperiksa: " + " ".join(e(x) for x in pr["peringatan"]) + "</p>")
     tambah("<p>[Sisipkan Gambar 4.1 Diagram PRISMA, unduh dari bagian PRISMA di website.]</p>")
@@ -2753,9 +3044,12 @@ def unduh_draf():
 
 @app.route("/unduh/daftar-pustaka.txt")
 def unduh_pustaka():
-    teks = "\n\n".join(apa(p, format_html=False) for p in urut_pustaka(muat_db()))
+    cakupan = "semua" if request.args.get("cakupan") == "semua" else "slr"
+    pilih = pilih_pustaka(muat_db(), cakupan, request.args.get("bersih", "1") != "0")
+    teks = "\n\n".join(apa(p, format_html=False) for p in pilih)
     buf = BytesIO(("DAFTAR PUSTAKA\n\n" + teks + "\n").encode("utf-8-sig"))
-    return send_file(buf, as_attachment=True, download_name="Daftar-Pustaka-APA7.txt", mimetype="text/plain")
+    nama = "Daftar-Pustaka-APA7" + ("-SLR" if cakupan == "slr" else "-Semua") + ".txt"
+    return send_file(buf, as_attachment=True, download_name=nama, mimetype="text/plain")
 
 
 def hapus_penelitian(daftar_id):
