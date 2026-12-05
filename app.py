@@ -1423,7 +1423,7 @@ TEMPLATE = r"""
     <a href="{{ url_for('unduh_kesimpulan_md') }}" download>Kesimpulan (.md)</a>
     <a href="{{ url_for('unduh_matriks') }}" download>Matriks literatur (.xlsx)</a>
     <a href="{{ url_for('unduh_pustaka', cakupan='slr', bersih=1) }}" download>Daftar pustaka SLR (.txt)</a>
-    <a href="{{ url_for('unduh_draf') }}" download>Draf Metode &amp; Hasil (.doc)</a>
+    <a href="{{ url_for('unduh_draf') }}" download>Draf BAB I&ndash;V (.doc)</a>
     <a href="{{ url_for('unduh_prisma_svg', unduh=1) }}" download="Diagram-PRISMA-2020.svg">PRISMA (.svg)</a>
   </div>
   <div class="kpi">
@@ -1494,7 +1494,7 @@ TEMPLATE = r"""
         <li><i style="background:{{ b.warna }}"></i><b>{{ b.label }}</b> <span>{{ b.n }} artikel</span></li>
       {% endfor %}</ul>
       {% endif %}
-      <a class="tombol-oranye" href="{{ url_for('unduh_draf') }}">&#128221; Unduh draf bab Metode &amp; Hasil (Word)</a>
+      <a class="tombol-oranye" href="{{ url_for('unduh_draf') }}">&#128221; Unduh draf BAB I&ndash;V (Word)</a>
     </div>
     <div class="kartu">
       <h2>Arah temuan per negara</h2>
@@ -1693,7 +1693,7 @@ TEMPLATE = r"""
   <p class="catatan">Tabel perbandingan semua penelitian: penulis, tahun, judul, jurnal, tujuan, variabel, desain, sampel, alat ukur, analisis, hasil, keterbatasan, dan referensi APA. Penelitian yang belum diringkas hanya berisi data judul/penulis.</p>
   {% if daftar %}
     <a class="tombol" href="{{ url_for('unduh_matriks') }}">&#11015;&#65039; Unduh Matriks Literatur (.xlsx)</a>
-    <a class="tombol" style="background:#fff;color:var(--biru);border:1px solid var(--biru)" href="{{ url_for('unduh_draf') }}">&#128221; Unduh draf bab Metode &amp; Hasil (Word)</a>
+    <a class="tombol" style="background:#fff;color:var(--biru);border:1px solid var(--biru)" href="{{ url_for('unduh_draf') }}">&#128221; Unduh draf BAB I&ndash;V (Word)</a>
   {% else %}
     <p class="kosong">Belum ada penelitian.</p>
   {% endif %}
@@ -2985,6 +2985,379 @@ def nama_negara_teks(n):
     return f"satu studi lintas {m.group(1)} negara{' (' + m.group(3) + ')' if m.group(3) else ''}" if m else n
 
 
+RUJUKAN_TEORI = [
+    ("Carhart", "Carhart, M. M. (1997). On persistence in mutual fund performance. <i>The Journal of Finance</i>, "
+     "<i>52</i>(1), 57&ndash;82. https://doi.org/10.1111/j.1540-6261.1997.tb03808.x"),
+    ("Charnes", "Charnes, A., Cooper, W. W., & Rhodes, E. (1978). Measuring the efficiency of decision making units. "
+     "<i>European Journal of Operational Research</i>, <i>2</i>(6), 429&ndash;444. "
+     "https://doi.org/10.1016/0377-2217(78)90138-8"),
+    ("DSN-MUI", "Dewan Syariah Nasional-Majelis Ulama Indonesia. (2001). <i>Fatwa Nomor 20/DSN-MUI/IV/2001 tentang "
+     "pedoman pelaksanaan investasi untuk reksa dana syariah</i>."),
+    ("Fama1970", "Fama, E. F. (1970). Efficient capital markets: A review of theory and empirical work. "
+     "<i>The Journal of Finance</i>, <i>25</i>(2), 383&ndash;417. https://doi.org/10.2307/2325486"),
+    ("Fama1993", "Fama, E. F., & French, K. R. (1993). Common risk factors in the returns on stocks and bonds. "
+     "<i>Journal of Financial Economics</i>, <i>33</i>(1), 3&ndash;56. https://doi.org/10.1016/0304-405X(93)90023-5"),
+    ("Jensen", "Jensen, M. C. (1968). The performance of mutual funds in the period 1945&ndash;1964. "
+     "<i>The Journal of Finance</i>, <i>23</i>(2), 389&ndash;416. https://doi.org/10.1111/j.1540-6261.1968.tb00815.x"),
+    ("Markowitz", "Markowitz, H. (1952). Portfolio selection. <i>The Journal of Finance</i>, <i>7</i>(1), 77&ndash;91. "
+     "https://doi.org/10.1111/j.1540-6261.1952.tb01525.x"),
+    ("OJK2017", "Otoritas Jasa Keuangan. (2017). <i>Peraturan Otoritas Jasa Keuangan Nomor 35/POJK.04/2017 tentang "
+     "kriteria dan penerbitan daftar efek syariah</i>."),
+    ("OJK2019", "Otoritas Jasa Keuangan. (2019). <i>Peraturan Otoritas Jasa Keuangan Nomor 33/POJK.04/2019 tentang "
+     "penerbitan dan persyaratan reksa dana syariah</i>."),
+    ("Sharpe", "Sharpe, W. F. (1966). Mutual fund performance. <i>The Journal of Business</i>, <i>39</i>(1), "
+     "119&ndash;138. https://doi.org/10.1086/294846"),
+    ("Treynor", "Treynor, J. L. (1965). How to rate management of investment funds. <i>Harvard Business Review</i>, "
+     "<i>43</i>(1), 63&ndash;75."),
+    ("Treynor-Mazuy", "Treynor, J. L., & Mazuy, K. (1966). Can mutual funds outguess the market? "
+     "<i>Harvard Business Review</i>, <i>44</i>(4), 131&ndash;136."),
+    ("UU8", "Undang-Undang Republik Indonesia Nomor 8 Tahun 1995 tentang Pasar Modal. (1995)."),
+]
+
+FAKTOR_KINERJA = [
+    ("ukuran dana", r"ukuran|size"),
+    ("umur dana", r"umur|\bage\b"),
+    ("kemampuan market timing", r"timing"),
+    ("kemampuan seleksi saham", r"stock selection|selektivitas|seleksi|selectivity"),
+    ("arus dana", r"arus dana|fund flow|arus kas"),
+    ("biaya (fee dan expense ratio)", r"\bfee\b|expense|biaya"),
+    ("perputaran portofolio", r"turnover|perputaran"),
+    ("variabel makroekonomi", r"inflasi|kurs|bi rate|pdb|makro"),
+    ("gaya investasi", r"gaya investasi|style"),
+    ("kondisi pasar (bullish/bearish)", r"bull|bear"),
+]
+
+UKURAN_KINERJA = [
+    ("Jensen alpha", r"jensen"), ("rasio Sharpe", r"sharpe"), ("rasio Treynor", r"treynor"),
+    ("model timing-selektivitas", r"timing|selektivitas|selectivity"),
+    ("model multifaktor (Fama-French/Carhart)", r"carhart|fama|faktor"), ("DEA", r"\bdea\b"),
+]
+
+
+def kutip_kurung(artikel):
+    urut = sorted(artikel, key=lambda p: (str(p.get("tahun") or ""), p.get("penulis") or ""))
+    return "(" + "; ".join(f"{label_penulis(p.get('penulis')) or 'Anonim'}, {p.get('tahun') or 't.t.'}" for p in urut) + ")"
+
+
+def hitung_kata(masuk, pola_daftar, kolom):
+    hasil = []
+    for nama, pola in pola_daftar:
+        n = sum(1 for p in masuk if re.search(pola, " ".join(str(p.get(k) or "") for k in kolom), re.I))
+        if n:
+            hasil.append((nama, n))
+    return sorted(hasil, key=lambda x: -x[1])
+
+
+def tanpa_label_rq(rq):
+    return re.sub(r"^\s*RQ\s*\d+\s*[:.)-]\s*", "", rq).strip()
+
+
+def jadi_tujuan(rq):
+    q = re.sub(r"^\s*RQ\s*\d+\s*[:.)-]\s*", "", rq).strip().rstrip("?").strip()
+    if re.match(r"(?i)bagaimana\s", q):
+        return "Menganalisis " + q[10:].strip() + "."
+    if re.match(r"(?i)faktor apa(\s+saja)?\s+yang\s", q):
+        return "Mengidentifikasi faktor yang " + re.sub(r"(?i)^faktor apa(\s+saja)?\s+yang\s+", "", q) + "."
+    if re.match(r"(?i)apakah\s", q):
+        return "Menguji apakah " + q[7:].strip() + "."
+    return "Menjawab pertanyaan: " + q + "."
+
+
+def bab_pendahuluan_tinjauan(prot, v, pr):
+    """HTML BAB I dan BAB II. Bagian yang tidak bisa diturunkan dari data diberi [kurung siku]."""
+    e = lambda t: str(escape(t or ""))
+    masuk = v["masuk"]
+    grup = {b["kunci"]: b["artikel"] for b in v["arah"]}
+    kr = [p for p in masuk if bahas_krisis(p)]
+    kr_syariah = [p for p in kr if p.get("arah_krisis") == "syariah"]
+    tahun = sorted(int(p["tahun"]) for p in masuk if str(p.get("tahun") or "").isdigit())
+    rq = [b.strip() for b in (prot.get("pertanyaan") or "").splitlines() if b.strip()]
+    impor, rencana = sumber_database(prot)
+    o = []
+    t = o.append
+
+    # =========================== BAB I ===========================
+    t("<h2>BAB I PENDAHULUAN</h2>")
+    t("<h3>1.1 Latar belakang</h3>")
+    t("<p>Reksa dana merupakan wadah untuk menghimpun dana dari masyarakat pemodal yang selanjutnya diinvestasikan dalam "
+      "portofolio efek oleh manajer investasi (Undang-Undang Nomor 8 Tahun 1995). Seiring berkembangnya keuangan "
+      "syariah, reksa dana syariah hadir sebagai alternatif bagi investor yang menginginkan pengelolaan dana sesuai "
+      "prinsip syariah. Di Indonesia, pelaksanaannya berpedoman pada Fatwa DSN-MUI Nomor 20/DSN-MUI/IV/2001 dan diatur "
+      "oleh Otoritas Jasa Keuangan (2019). [Tambahkan data terbaru jumlah produk dan nilai aktiva bersih (NAB) reksa "
+      "dana syariah dibandingkan total industri dari Statistik Reksa Dana Syariah OJK, beserta tahunnya.]</p>")
+    t("<p>Perbedaan utama reksa dana syariah dan konvensional terletak pada batasan investasinya. Reksa dana syariah "
+      "hanya boleh menempatkan dana pada efek yang lolos penyaringan syariah, baik dari sisi jenis usaha maupun rasio "
+      "keuangan emiten (Otoritas Jasa Keuangan, 2017). Menurut teori portofolio modern (Markowitz, 1952), pembatasan "
+      "semesta investasi semacam ini mengurangi peluang diversifikasi sehingga kinerja yang disesuaikan risiko "
+      "berpotensi lebih rendah. Di sisi lain, rendahnya eksposur pada emiten berutang tinggi dan sektor keuangan "
+      "konvensional diduga membuat reksa dana syariah lebih tahan ketika pasar bergejolak. Kedua argumen ini membuat "
+      "pertanyaan mengenai jenis reksa dana mana yang berkinerja lebih baik harus dijawab secara empiris.</p>")
+    kal = []
+    for kunci, frasa in [("syariah", "reksa dana syariah berkinerja lebih baik"),
+                         ("konvensional", "reksa dana konvensional lebih unggul"),
+                         ("sama", "tidak ada perbedaan kinerja yang signifikan"),
+                         ("campuran", "hasilnya bergantung pada ukuran kinerja atau periode yang dipakai")]:
+        if grup.get(kunci):
+            kal.append(f"{frasa} {e(kutip_kurung(grup[kunci]))}")
+    if kal:
+        t("<p>Bukti empiris mengenai hal ini belum seragam. Sebagian penelitian menemukan bahwa " + gabung_kata(kal) +
+          ". Perbedaan hasil tersebut muncul di antara negara, periode pengamatan, jenis dana, dan metode pengukuran "
+          "kinerja yang digunakan.</p>")
+    if kr:
+        t(f"<p>Isu ini menjadi semakin relevan setelah krisis keuangan global 2008 dan pandemi COVID-19. Sejumlah studi "
+          f"menunjukkan bahwa reksa dana syariah relatif lebih tahan pada masa krisis "
+          f"{e(kutip_kurung(kr_syariah)) if kr_syariah else ''}, tetapi studi lain tidak menemukan perbedaan yang "
+          "jelas atau hanya meneliti reksa dana syariah tanpa pembanding. Dengan demikian, ketahanan reksa dana "
+          "syariah pada masa krisis juga belum disimpulkan secara konsisten.</p>")
+    t("<p>Banyaknya temuan yang tersebar dan saling berbeda menuntut adanya tinjauan yang mengumpulkan, menilai "
+      "kualitas, dan menyintesis bukti secara sistematis dan transparan. Oleh karena itu, penelitian ini melakukan "
+      "<i>systematic literature review</i> (SLR) yang dilaporkan mengikuti pedoman PRISMA 2020 (Page dkk., 2021)"
+      f"{' terhadap studi yang terbit pada ' + str(tahun[0]) + '&ndash;' + str(tahun[-1]) if tahun else ''}. "
+      "[Sebutkan review atau meta-analisis sebelumnya yang relevan, lalu jelaskan celah yang diisi penelitian ini, "
+      "mis. cakupan studi terbaru, fokus pada masa krisis, atau penyertaan studi berbahasa Indonesia.]</p>")
+
+    t("<h3>1.2 Rumusan masalah</h3>")
+    if rq:
+        t("<p>Berdasarkan latar belakang tersebut, rumusan masalah penelitian ini adalah sebagai berikut.</p><ol>" +
+          "".join(f"<li>{e(tanpa_label_rq(q))}</li>" for q in rq) + "</ol>")
+    else:
+        t("<p>[Tuliskan rumusan masalah.]</p>")
+    t("<h3>1.3 Tujuan penelitian</h3>")
+    if rq:
+        t("<p>Sesuai rumusan masalah, tujuan penelitian ini adalah sebagai berikut.</p><ol>" +
+          "".join(f"<li>{e(jadi_tujuan(q))}</li>" for q in rq) + "</ol>")
+    else:
+        t("<p>[Tuliskan tujuan penelitian.]</p>")
+    t("<h3>1.4 Manfaat penelitian</h3><ol>"
+      "<li><b>Manfaat teoretis</b>: memberikan sintesis bukti terkini tentang kinerja reksa dana syariah dibandingkan "
+      "reksa dana konvensional, serta memetakan celah penelitian yang dapat ditindaklanjuti.</li>"
+      "<li><b>Bagi investor</b>: menjadi bahan pertimbangan dalam memilih jenis reksa dana, termasuk pada kondisi "
+      "pasar yang bergejolak.</li>"
+      "<li><b>Bagi manajer investasi</b>: memberikan gambaran faktor-faktor yang berkaitan dengan kinerja reksa "
+      "dana.</li>"
+      "<li><b>Bagi regulator (OJK dan DSN-MUI)</b>: menjadi masukan dalam pengembangan produk dan kebijakan reksa "
+      "dana syariah.</li></ol>")
+    t("<h3>1.5 Batasan penelitian</h3><ol>")
+    t(f"<li>Sumber literatur adalah basis data {e(impor or rencana) or '[nama database]'}"
+      f"{', ditambah artikel yang diperoleh melalui metode lain' if pr.get('lain_identifikasi') else ''}.</li>")
+    if prot.get("rentang"):
+        t(f"<li>Artikel yang ditinjau terbit pada rentang tahun {e(prot['rentang'])}.</li>")
+    t("<li>Artikel yang ditinjau adalah artikel jurnal dengan data empiris yang memenuhi kriteria inklusi pada "
+      "subbab 3.3.</li>"
+      "<li>Sintesis dilakukan secara naratif dengan <i>vote counting</i> berdasarkan arah temuan, bukan "
+      "meta-analisis besar efek.</li></ol>")
+    t("<h3>1.6 Sistematika penulisan</h3><ol>"
+      "<li><b>BAB I Pendahuluan</b> berisi latar belakang, rumusan masalah, tujuan, manfaat, batasan, dan "
+      "sistematika penulisan.</li>"
+      "<li><b>BAB II Tinjauan Pustaka</b> berisi konsep reksa dana dan reksa dana syariah, ukuran kinerja, landasan "
+      "teori, penelitian terdahulu, dan kerangka pemikiran.</li>"
+      "<li><b>BAB III Metode Penelitian</b> berisi desain SLR, strategi pencarian, kriteria inklusi dan eksklusi, "
+      "proses seleksi, ekstraksi data, penilaian kualitas, dan sintesis.</li>"
+      "<li><b>BAB IV Hasil dan Pembahasan</b> berisi hasil seleksi, karakteristik dan kualitas studi, serta "
+      "jawaban atas setiap rumusan masalah.</li>"
+      "<li><b>BAB V Kesimpulan</b> berisi kesimpulan, implikasi, keterbatasan, dan saran.</li></ol>")
+
+    # =========================== BAB II ===========================
+    t("<h2>BAB II TINJAUAN PUSTAKA</h2>")
+    t("<h3>2.1 Reksa dana</h3>")
+    t("<p>Reksa dana adalah wadah yang dipergunakan untuk menghimpun dana dari masyarakat pemodal untuk selanjutnya "
+      "diinvestasikan dalam portofolio efek oleh manajer investasi (Undang-Undang Nomor 8 Tahun 1995). Melalui reksa "
+      "dana, investor dengan modal terbatas dapat memperoleh portofolio yang terdiversifikasi dan dikelola secara "
+      "profesional. Nilai investasi dicerminkan oleh nilai aktiva bersih (NAB) per unit penyertaan yang dihitung "
+      "setiap hari bursa. Berdasarkan aset dasarnya, reksa dana umumnya dibedakan menjadi reksa dana pasar uang, "
+      "pendapatan tetap, saham, dan campuran. [Tambahkan rujukan buku teks investasi atau peraturan OJK yang "
+      "dipakai di kampus Anda.]</p>")
+    t("<h3>2.2 Reksa dana syariah</h3>")
+    t("<p>Reksa dana syariah adalah reksa dana yang pengelolaan dan kebijakan investasinya mengacu pada prinsip "
+      "syariah. Fatwa DSN-MUI Nomor 20/DSN-MUI/IV/2001 menetapkan bahwa hubungan antara pemodal dan manajer investasi "
+      "dilakukan dengan akad <i>wakalah</i>, sedangkan hubungan antara manajer investasi dan pengguna investasi "
+      "dilakukan dengan sistem <i>mudharabah</i>. Penerbitan dan persyaratannya di Indonesia diatur dalam POJK "
+      "Nomor 33/POJK.04/2019 (Otoritas Jasa Keuangan, 2019).</p>")
+    t("<p>Ciri utama reksa dana syariah adalah penyaringan efek (<i>screening</i>). Efek yang boleh dibeli harus "
+      "berasal dari emiten yang kegiatan usahanya tidak bertentangan dengan prinsip syariah dan memenuhi batas rasio "
+      "keuangan tertentu. Di Indonesia, batas tersebut adalah total utang berbasis bunga tidak lebih dari 45% dari "
+      "total aset dan pendapatan bunga serta pendapatan tidak halal lainnya tidak lebih dari 10% dari total "
+      "pendapatan (Otoritas Jasa Keuangan, 2017). Negara dan penyedia indeks lain memakai ambang yang berbeda. "
+      "Selain itu, pendapatan yang tidak halal wajib dibersihkan (<i>cleansing</i>) dan pengelolaan dana diawasi "
+      "oleh Dewan Pengawas Syariah. [Periksa kembali angka ambang dengan peraturan terbaru.]</p>")
+    t("<h3>2.3 Pengukuran kinerja reksa dana</h3>")
+    t("<p>Kinerja reksa dana tidak cukup dinilai dari return saja karena tingkat risiko setiap dana berbeda. Beberapa "
+      "ukuran kinerja yang disesuaikan risiko dan banyak dipakai adalah sebagai berikut.</p><ol>"
+      "<li><b>Rasio Sharpe</b> mengukur kelebihan return per unit risiko total: S<sub>p</sub> = (R<sub>p</sub> "
+      "&minus; R<sub>f</sub>) / &sigma;<sub>p</sub> (Sharpe, 1966).</li>"
+      "<li><b>Rasio Treynor</b> mengukur kelebihan return per unit risiko sistematis: T<sub>p</sub> = (R<sub>p</sub> "
+      "&minus; R<sub>f</sub>) / &beta;<sub>p</sub> (Treynor, 1965).</li>"
+      "<li><b>Jensen alpha</b> mengukur return abnormal terhadap return yang diharapkan menurut CAPM: "
+      "&alpha;<sub>p</sub> = R<sub>p</sub> &minus; [R<sub>f</sub> + &beta;<sub>p</sub>(R<sub>m</sub> &minus; "
+      "R<sub>f</sub>)] (Jensen, 1968).</li>"
+      "<li><b>Model <i>market timing</i> dan selektivitas</b> memisahkan kemampuan manajer memilih saham dari "
+      "kemampuannya membaca arah pasar, misalnya dengan menambahkan suku kuadrat return pasar (Treynor & Mazuy, "
+      "1966).</li>"
+      "<li><b>Model multifaktor</b> mengendalikan faktor ukuran, nilai, dan momentum (Carhart, 1997; Fama & French, "
+      "1993).</li>"
+      "<li><b><i>Data envelopment analysis</i> (DEA)</b> mengukur efisiensi relatif dana dengan membandingkan "
+      "input dan output beberapa unit sekaligus (Charnes dkk., 1978).</li></ol>")
+    uk = hitung_kata(masuk, UKURAN_KINERJA, ["analisis", "desain", "temuan"])
+    if uk:
+        t(f"<p>Di antara {len(masuk)} studi yang ditinjau, ukuran yang paling sering dipakai adalah " +
+          gabung_kata([f"{nama} ({n} studi)" for nama, n in uk[:4]]) + ".</p>")
+    t("<h3>2.4 Landasan teori</h3>")
+    t("<p><b>Teori portofolio modern.</b> Markowitz (1952) menunjukkan bahwa investor dapat menurunkan risiko "
+      "portofolio tanpa mengorbankan return yang diharapkan melalui diversifikasi. Konsekuensinya, portofolio yang "
+      "semesta investasinya dibatasi, seperti reksa dana syariah, secara teoretis berada pada posisi yang kurang "
+      "efisien. Teori ini menjadi dasar dugaan bahwa reksa dana syariah dapat berkinerja lebih rendah pada kondisi "
+      "pasar normal.</p>")
+    t("<p><b>Hipotesis pasar efisien.</b> Fama (1970) menyatakan bahwa harga sekuritas telah mencerminkan informasi "
+      "yang tersedia, sehingga manajer investasi sulit memperoleh return abnormal secara konsisten. Hipotesis ini "
+      "relevan untuk menilai kemampuan seleksi saham dan <i>market timing</i> manajer reksa dana syariah maupun "
+      "konvensional.</p>")
+    t("<p><b>Ketahanan pada masa krisis.</b> Karena penyaringan syariah membatasi investasi pada emiten berutang "
+      "tinggi dan sektor keuangan berbasis bunga, portofolio syariah diduga memiliki eksposur yang lebih rendah "
+      "terhadap guncangan yang bersumber dari sektor keuangan. [Tambahkan rujukan teori atau penelitian yang mendasari "
+      "argumen ini, mis. konsep <i>flight-to-quality</i>.]</p>")
+    t("<h3>2.5 Penelitian terdahulu</h3>")
+    if masuk:
+        awal = sorted(masuk, key=lambda p: str(p.get("tahun") or ""))[:3]
+        t(f"<p>Penelitian yang membandingkan kinerja reksa dana syariah dan konvensional telah dilakukan setidaknya "
+          f"sejak {e(str(awal[0].get('tahun') or ''))} {e(kutip_kurung(awal[:1]))} dan terus bertambah, terutama sejak "
+          f"2021. Penelitian tersebut terkonsentrasi di " +
+          gabung_kata([e(n) for n, _ in v["negara"][:3]]) +
+          ". Rincian {0} studi yang memenuhi kriteria inklusi disajikan pada Tabel 4.1 dan disintesis pada BAB IV. "
+          .format(len(masuk)) +
+          "[Tambahkan review atau meta-analisis sebelumnya serta penelitian penting yang tidak masuk SLR karena di luar "
+          "kriteria, beserta alasan perbedaannya.]</p>")
+    t("<h3>2.6 Kerangka pemikiran</h3>")
+    t("<p>Kerangka pemikiran penelitian ini disajikan pada Gambar 2.1. Penyaringan syariah membentuk karakteristik "
+      "portofolio yang berbeda dari reksa dana konvensional. Perbedaan karakteristik ini diduga memengaruhi kinerja "
+      "yang disesuaikan risiko, baik pada kondisi normal maupun krisis, bersama faktor-faktor seperti ukuran dana, "
+      "umur dana, biaya, dan kemampuan manajer. Bukti empiris tentang hubungan tersebut dikumpulkan dan disintesis "
+      "melalui SLR.</p>")
+    t("<p><b>Gambar 2.1</b> Kerangka pemikiran</p><table class='diagram'>"
+      "<tr><td>Reksa dana syariah<br>(penyaringan syariah)</td><td>&rarr;</td>"
+      "<td>Karakteristik portofolio<br>(diversifikasi lebih sempit, utang emiten rendah, sektor keuangan "
+      "terbatas)</td><td>&rarr;</td><td>Kinerja disesuaikan risiko<br>(Sharpe, Treynor, Jensen, multifaktor, "
+      "DEA)<br>pada kondisi normal dan krisis</td></tr>"
+      "<tr><td>Reksa dana konvensional<br>(tanpa penyaringan)</td><td></td>"
+      "<td>Faktor lain: ukuran dan umur dana, biaya, kemampuan manajer, kondisi makroekonomi</td><td>&nearr;</td>"
+      "<td>Sintesis SLR: <i>vote counting</i> arah temuan (RQ1&ndash;RQ3)</td></tr></table>")
+    return "".join(o)
+
+
+def bab_kesimpulan(prot, v, pr):
+    """HTML BAB V yang diturunkan dari hasil vote counting, ekstraksi, dan PRISMA."""
+    e = lambda t: str(escape(t or ""))
+    masuk = v["masuk"]
+    komp = [p for p in masuk if p.get("arah") in WARNA_ARAH and p.get("arah") != "tidak"]
+    nonkomp = [p for p in masuk if p.get("arah") == "tidak"]
+    hit = {k: sum(1 for p in komp if p.get("arah") == k) for k in ("syariah", "konvensional", "sama", "campuran")}
+    impor, rencana = sumber_database(prot)
+    o = []
+    t = o.append
+    t("<h2>BAB V KESIMPULAN</h2><h3>5.1 Kesimpulan</h3>")
+    t(f"<p>Penelitian ini meninjau secara sistematis {len(masuk)} studi tentang kinerja reksa dana syariah dan "
+      "konvensional. Kesimpulan untuk setiap rumusan masalah adalah sebagai berikut.</p><ol>")
+
+    # RQ1
+    if komp:
+        n = len(komp)
+        rinci = gabung_kata([f"{hit[k]} studi ({persen(hit[k], n)}%) menyimpulkan {lbl}" for k, lbl in [
+            ("syariah", "reksa dana syariah lebih baik"), ("campuran", "hasil campuran"),
+            ("sama", "tidak ada perbedaan signifikan"), ("konvensional", "reksa dana konvensional lebih baik")]
+            if hit[k]])
+        if hit["syariah"] > hit["konvensional"]:
+            arah = ("Studi yang menyimpulkan reksa dana syariah lebih baik lebih banyak daripada yang menyimpulkan "
+                    "sebaliknya")
+        elif hit["konvensional"] > hit["syariah"]:
+            arah = ("Studi yang menyimpulkan reksa dana konvensional lebih baik lebih banyak daripada yang "
+                    "menyimpulkan sebaliknya")
+        else:
+            arah = "Jumlah studi yang mengunggulkan masing-masing jenis reksa dana seimbang"
+        lain = hit["campuran"] + hit["sama"]
+        tinggi = [p for p in komp if nilai_kualitas(p)[1] == "Tinggi"]
+        sens = ""
+        if tinggi and len(tinggi) < n:
+            ts = sum(1 for p in tinggi if p.get("arah") == "syariah")
+            tk = sum(1 for p in tinggi if p.get("arah") == "konvensional")
+            sens = (f" Gambaran ini {'tetap sama' if (ts > tk) == (hit['syariah'] > hit['konvensional']) else 'berubah'} "
+                    f"ketika hanya {len(tinggi)} studi berkualitas tinggi yang dihitung ({ts} syariah lebih baik, "
+                    f"{tk} konvensional lebih baik).")
+        t(f"<li><b>Kinerja reksa dana syariah dibandingkan konvensional (RQ1).</b> Dari {n} studi yang membandingkan "
+          f"secara langsung, {rinci}. {arah}, tetapi {lain} studi ({persen(lain, n)}%) memberikan hasil campuran atau "
+          "tidak berbeda. Dengan demikian, belum dapat disimpulkan bahwa salah satu jenis reksa dana secara konsisten "
+          f"lebih unggul; hasilnya bergantung pada negara, periode, dan ukuran kinerja yang dipakai.{sens}</li>")
+    else:
+        t("<li><b>RQ1.</b> [Belum ada studi komparatif yang diklasifikasikan.]</li>")
+
+    # RQ2
+    fk = hitung_kata(masuk, FAKTOR_KINERJA, ["variabel", "temuan"])
+    if fk:
+        t(f"<li><b>Faktor yang memengaruhi kinerja (RQ2).</b> Faktor yang paling sering diteliti adalah " +
+          gabung_kata([f"{nama} ({n} studi)" for nama, n in fk[:5]]) +
+          f". Sebanyak {len(nonkomp)} studi meneliti faktor-faktor ini tanpa membandingkan kinerja secara langsung. "
+          "Arah pengaruhnya tidak selalu sama antarstudi dan dapat berbeda antara reksa dana syariah dan konvensional "
+          "(Tabel 4.4). [Rangkum dalam satu atau dua kalimat faktor yang pengaruhnya paling konsisten.]</li>")
+    else:
+        t("<li><b>RQ2.</b> [Rangkum faktor yang memengaruhi kinerja dari Tabel 4.4.]</li>")
+
+    # RQ3
+    kr = [p for p in masuk if bahas_krisis(p)]
+    kom_kr = [p for p in kr if p.get("arah_krisis") in WARNA_ARAH and p.get("arah_krisis") != "tidak"]
+    if kom_kr:
+        nk = len(kom_kr)
+        ks = sum(1 for p in kom_kr if p.get("arah_krisis") == "syariah")
+        kk = sum(1 for p in kom_kr if p.get("arah_krisis") == "konvensional")
+        if ks / nk >= 0.6:
+            simpul = ("Mayoritas bukti tersebut mendukung dugaan bahwa reksa dana syariah relatif lebih tahan pada "
+                      "masa krisis, meskipun jumlah studinya masih terbatas")
+        elif kk / nk >= 0.6:
+            simpul = "Mayoritas bukti tersebut justru menunjukkan reksa dana konvensional lebih unggul pada masa krisis"
+        else:
+            simpul = "Bukti tersebut belum cukup konsisten untuk menyimpulkan jenis reksa dana mana yang lebih tahan"
+        t(f"<li><b>Kinerja pada masa krisis (RQ3).</b> Sebanyak {len(kr)} studi membahas periode krisis, dan {nk} di "
+          f"antaranya membandingkan kedua jenis reksa dana. Dari {nk} studi tersebut, {ks} menyimpulkan reksa dana "
+          f"syariah lebih baik dan {nk - ks} lainnya memberikan hasil berbeda. {simpul}.</li>")
+    else:
+        t("<li><b>RQ3.</b> [Belum ada studi krisis yang diklasifikasikan.]</li>")
+    t("</ol>")
+
+    t("<h3>5.2 Implikasi</h3><ol>"
+      "<li><b>Investor</b> sebaiknya tidak memilih reksa dana hanya berdasarkan label syariah atau konvensional, "
+      "tetapi menilai kinerja disesuaikan risiko, biaya, dan rekam jejak manajer setiap produk.</li>"
+      "<li><b>Manajer investasi</b> dapat memperhatikan faktor yang terbukti berkaitan dengan kinerja, seperti "
+      "ukuran dana, biaya, dan kemampuan seleksi saham.</li>"
+      "<li><b>Regulator</b> dapat menggunakan temuan ini untuk mendorong keterbukaan informasi kinerja dan "
+      "pengembangan produk reksa dana syariah.</li></ol>")
+
+    t("<h3>5.3 Keterbatasan</h3><ol>")
+    t(f"<li>Pencarian database hanya dilakukan pada {e(impor or rencana) or '[nama database]'}"
+      f"{', sedangkan sebagian besar studi diperoleh melalui metode lain' if pr.get('masuk_b', 0) > pr.get('masuk_a', 0) else ''}.</li>")
+    if pr.get("tidak_diperoleh"):
+        t(f"<li>Sebanyak {pr['tidak_diperoleh']} laporan tidak berhasil diperoleh teks lengkapnya sehingga tidak "
+          "dapat dinilai.</li>")
+    t("<li><i>Vote counting</i> hanya menghitung arah temuan dan tidak memperhitungkan besar efek maupun ukuran "
+      "sampel setiap studi.</li>")
+    nama = {}
+    for p in masuk:
+        b = nama_belakang_penulis(p.get("penulis"))
+        if b:
+            nama[b[0]] = nama.get(b[0], 0) + 1
+    ulang = [k for k, c in nama.items() if c > 1]
+    if ulang:
+        t(f"<li>Beberapa studi berasal dari tim penulis yang sama ({e(gabung_kata(ulang))}) sehingga sampel "
+          "datanya mungkin tumpang-tindih.</li>")
+    t("<li>[Tambahkan keterbatasan lain, mis. jumlah penyaring dan bahasa artikel.]</li></ol>")
+
+    t("<h3>5.4 Saran penelitian selanjutnya</h3><ol>")
+    satu = [n for n, bar in v["negara"] if sum(bar.values()) == 1 and not re.match(r"^\d+\s+negara", n)]
+    if satu:
+        t(f"<li>Memperbanyak penelitian di negara yang masih jarang diteliti, seperti {e(gabung_kata(satu))}.</li>")
+    t("<li>Melakukan meta-analisis apabila studi melaporkan ukuran efek yang sebanding.</li>"
+      "<li>Memperluas pencarian ke lebih banyak database dan memperbarui tinjauan secara berkala.</li>"
+      "<li>Meneliti lebih banyak reksa dana pendapatan tetap dan campuran syariah, tidak hanya reksa dana saham.</li>"
+      "</ol>")
+    return "".join(o)
+
+
 def buat_draf(db):
     e = lambda t: str(escape(t or ""))
 
@@ -3010,6 +3383,7 @@ def buat_draf(db):
     o = []
     tambah = o.append
     tambah(f"<h1>{e(prot.get('judul_slr') or 'Systematic Literature Review')}</h1>")
+    tambah(bab_pendahuluan_tinjauan(prot, v, pr))
 
     # =========================== BAB III ===========================
     tambah("<h2>BAB III METODE PENELITIAN</h2>")
@@ -3313,12 +3687,12 @@ def buat_draf(db):
            "counting yang mengabaikan besar efek, sampel yang tumpang-tindih antarstudi dari tim penulis yang sama.]</li>"
            "<li>[Implikasi bagi investor, manajer investasi, dan regulator (OJK).]</li>"
            "<li>[Saran penelitian lanjutan.]</li></ol>")
-    tambah("<h2>BAB V KESIMPULAN</h2><p>[Tulis kesimpulan yang menjawab setiap RQ secara singkat.]</p>")
+    tambah(bab_kesimpulan(prot, v, pr))
 
     # ---- daftar pustaka
     tambah("<h2>DAFTAR PUSTAKA</h2>")
     entri = [(re.sub(r"<[^>]+>", "", str(apa(p))).lower(), str(apa(p))) for p in masuk]
-    entri += [(re.sub(r"<[^>]+>", "", teks).lower(), teks) for _, teks in RUJUKAN_METODE]
+    entri += [(re.sub(r"<[^>]+>", "", teks).lower(), teks) for _, teks in RUJUKAN_METODE + RUJUKAN_TEORI]
     for _, teks in sorted(entri):
         tambah(f"<p class='pustaka'>{teks}</p>")
 
@@ -3340,14 +3714,14 @@ def buat_draf(db):
             "table.diagram td.tebal{border:2.2pt solid #000}table.diagram td.kosong{border:none}"
             "table.diagram th{background:#2557a7;color:#fff}")
     return ("<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word'>"
-            f"<head><meta charset='utf-8'><title>Draf Metode dan Hasil</title><style>{gaya}</style></head><body>"
+            f"<head><meta charset='utf-8'><title>Draf SLR BAB I-V</title><style>{gaya}</style></head><body>"
             + "\n".join(o) + "</body></html>")
 
 
 @app.route("/unduh/draf-metode-hasil.doc")
 def unduh_draf():
     buf = BytesIO(buat_draf(muat_db()).encode("utf-8"))
-    return send_file(buf, as_attachment=True, download_name=f"Draf-Metode-Hasil-SLR-{datetime.now():%Y-%m-%d}.doc",
+    return send_file(buf, as_attachment=True, download_name=f"Draf-SLR-BAB-I-V-{datetime.now():%Y-%m-%d}.doc",
                      mimetype="application/msword")
 
 
@@ -3424,7 +3798,7 @@ def unduh_paket():
         z.writestr("3-Daftar-Pustaka-APA7-SLR.txt", "\ufeffDAFTAR PUSTAKA\n\n" + (pus or "(Belum ada artikel yang disertakan.)") + "\n")
         z.writestr("4-Diagram-PRISMA-2020.svg", prisma_svg(hitung_prisma(db, prot), prot))
         z.writestr("5-Ringkasan-Statistik-dan-PRISMA.txt", "\ufeff" + teks_ringkasan_hasil(db))
-        z.writestr("6-Draf-Metode-dan-Hasil.doc", buat_draf(db))
+        z.writestr("6-Draf-SLR-BAB-I-V.doc", buat_draf(db))
     buf.seek(0)
     return send_file(buf, as_attachment=True, download_name=f"Paket-Hasil-Penelitian-{datetime.now():%Y-%m-%d}.zip",
                      mimetype="application/zip")
