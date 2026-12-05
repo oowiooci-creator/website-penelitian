@@ -3967,8 +3967,9 @@ def buat_draf(db):
     tambah(f"<h3>4.{s_utama} {e(TOPIK['judul_utama'])}{rqtag('rq_utama')}</h3>")
     nk = len(komparatif)
     tambah(f"<p>Seluruh {len(masuk)} studi diklasifikasikan menurut arah temuannya (Tabel 4.2). Dari jumlah tersebut, "
-           f"{nk} studi {e(TOPIK['kerja'])} secara langsung, sedangkan {len(nonkomp)} studi tidak dan dibahas pada "
-           f"subbab 4.{s_faktor}. Persentase arah temuan dihitung dari {nk} studi tersebut (studi komparatif).</p>")
+           f"{nk} studi {e(TOPIK['kerja'])} secara langsung"
+           + (f", sedangkan {len(nonkomp)} studi tidak dan dibahas pada subbab 4.{s_faktor}" if nonkomp else "")
+           + f". Persentase arah temuan dihitung dari {nk} studi tersebut (studi komparatif).</p>")
     tambah("<p><b>Tabel 4.2</b> Vote counting arah temuan</p><table><tr><th>Arah temuan</th><th>Jumlah studi</th>"
            f"<th>% dari semua studi (n = {len(masuk)})</th><th>% dari studi komparatif (n = {nk})</th><th>Studi</th></tr>")
     for b in v["arah"]:
