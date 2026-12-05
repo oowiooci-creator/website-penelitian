@@ -1037,26 +1037,182 @@ TEMPLATE = r"""
   .prisma .kotak b { font-size:15px; }
   .prisma .panah { grid-column:2; text-align:center; color:#2557a7; font-size:18px; line-height:1; margin:-6px 0; }
   .prisma .kosong-sel { grid-column:3; }
-  .batang { display:grid; grid-template-columns: 220px 1fr 36px; gap:6px 10px; align-items:center; font-size:13px; }
-  .batang .isi { background:#2557a7; height:16px; border-radius:4px; min-width:3px; }
+  .batang { display:grid; grid-template-columns: minmax(80px, 42%) 1fr 32px; gap:6px 10px; align-items:center; font-size:13px; }
+  .batang .isi { background:linear-gradient(90deg,#4f6ef7,#7b93ff); height:14px; border-radius:7px; min-width:4px; }
   .dua-kolom { display:grid; grid-template-columns: 1fr 1fr; gap:24px; }
   @media (max-width: 760px) { .dua-kolom, .grid-edit, .baris { grid-template-columns: 1fr; } .prisma { grid-template-columns: 1fr; } .prisma .panah, .prisma .kosong-sel { grid-column:auto; } .batang { grid-template-columns: 120px 1fr 30px; } }
+  /* ===== Tata letak dashboard ===== */
+  :root { --biru:#4f6ef7; --abu:#f2f4f8; --garis:#e3e7ef; --teks:#263040; --samping:#1f2a44; --lebar-samping:250px; }
+  body { background:var(--abu); }
+  .samping { position:fixed; inset:0 auto 0 0; width:var(--lebar-samping); background:var(--samping); color:#c9d1e3; overflow-y:auto; z-index:30; transition:transform .2s; }
+  .merek { display:flex; align-items:center; gap:10px; padding:18px 20px; background:#18213a; color:#fff; font-weight:700; font-size:17px; letter-spacing:.01em; }
+  .merek .logo { width:34px; height:34px; border-radius:10px; background:linear-gradient(135deg,#4f6ef7,#22c1a6); display:grid; place-items:center; font-size:18px; }
+  .merek small { display:block; font-weight:400; font-size:11px; color:#8f9bb8; }
+  .menu-grup { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:#7d89a6; padding:18px 22px 6px; }
+  .samping a { display:flex; align-items:center; gap:12px; padding:9px 22px; color:#c9d1e3; text-decoration:none; font-size:14px; border-left:3px solid transparent; }
+  .samping a:hover { background:rgba(255,255,255,.05); color:#fff; }
+  .samping a.aktif { background:rgba(79,110,247,.16); color:#fff; border-left-color:#4f6ef7; }
+  .samping a .ik { width:20px; text-align:center; }
+  .samping a .lencana-menu { margin-left:auto; font-size:11px; padding:1px 8px; border-radius:10px; background:#ff7a59; color:#fff; }
+  .samping a .lencana-menu.hijau { background:#22c1a6; }
+  .samping a .lencana-menu.abu { background:#3a4766; }
+  .isi-utama { margin-left:var(--lebar-samping); min-height:100vh; }
+  .atas { position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:14px; background:#fff; color:var(--teks); border-bottom:1px solid var(--garis); padding:10px 26px; }
+  .atas h1 { font-size:17px; margin:0; white-space:nowrap; }
+  .atas .cari { flex:1; max-width:420px; margin-left:auto; position:relative; }
+  .atas .cari input { padding-left:34px; border-radius:20px; background:var(--abu); border-color:transparent; }
+  .atas .cari span { position:absolute; left:12px; top:7px; opacity:.55; }
+  .atas .profil { display:flex; align-items:center; gap:8px; font-size:13px; color:#5b6573; white-space:nowrap; }
+  .atas .profil b { width:32px; height:32px; border-radius:50%; background:linear-gradient(135deg,#ff7a59,#ffb36b); color:#fff; display:grid; place-items:center; }
+  .tombol-menu { display:none; background:none; color:var(--teks); font-size:22px; padding:2px 6px; }
+  main { max-width:1280px; margin:0 auto; padding:24px 26px; }
+  .kartu { border:0; border-radius:12px; box-shadow:0 1px 3px rgba(20,30,60,.06), 0 6px 18px rgba(20,30,60,.04); scroll-margin-top:70px; }
+  .kartu > h2 { font-size:17px; padding-bottom:12px; margin-bottom:14px; border-bottom:1px solid var(--garis); }
+  button, .tombol { border-radius:8px; }
+  .kpi { display:grid; grid-template-columns:repeat(4, 1fr); gap:20px; margin-bottom:20px; }
+  .kpi a { color:#fff; text-decoration:none; border-radius:12px; overflow:hidden; box-shadow:0 6px 18px rgba(20,30,60,.10); transition:transform .15s; }
+  .kpi a:hover { transform:translateY(-3px); }
+  .kpi .atas-kpi { display:flex; justify-content:space-between; align-items:flex-start; padding:18px 20px 14px; }
+  .kpi .angka { font-size:30px; font-weight:700; line-height:1.1; }
+  .kpi .label { font-size:14px; opacity:.95; }
+  .kpi .ikon { font-size:30px; opacity:.85; }
+  .kpi .kaki { font-size:12px; padding:9px 20px; border-top:1px solid rgba(255,255,255,.25); background:rgba(0,0,0,.05); }
+  .kpi .biru { background:linear-gradient(135deg,#4f6ef7,#7b93ff); }
+  .kpi .hijau { background:linear-gradient(135deg,#17b978,#4cd99b); }
+  .kpi .merah { background:linear-gradient(135deg,#ff5f6d,#ff8a80); }
+  .kpi .tosca { background:linear-gradient(135deg,#0fb5c4,#3dd5d2); }
+  .baris-dasbor { display:grid; grid-template-columns:2fr 1fr; gap:20px; }
+  .baris-dasbor .kartu { margin-bottom:20px; }
+  .grafik { width:100%; height:auto; font-size:11px; fill:#7b8597; }
+  .grafik .grid { stroke:#edf0f5; }
+  .legenda { display:flex; gap:16px; font-size:12px; color:#5b6573; }
+  .legenda i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; }
+  .cincin { display:grid; place-items:center; margin:6px 0 4px; }
+  .cincin svg { width:150px; height:150px; }
+  .cincin-teks { text-align:center; font-size:13px; color:#5b6573; }
+  .bilah { height:8px; background:#edf0f5; border-radius:6px; overflow:hidden; margin:6px 0 12px; }
+  .bilah > div { height:100%; background:linear-gradient(90deg,#17b978,#4cd99b); }
+  .tombol-oranye { display:block; text-align:center; background:linear-gradient(135deg,#ff7a59,#ffa26b); color:#fff; padding:11px; border-radius:8px; text-decoration:none; font-size:14px; margin-top:12px; }
+  .tabel-kecil td, .tabel-kecil th { padding:9px 6px; font-size:13px; }
+  .tabel-kecil { table-layout:fixed; } .tabel-kecil td { overflow-wrap:anywhere; }
+  .tabel-kecil th:nth-child(2) { width:70px; } .tabel-kecil th:nth-child(3) { width:130px; }
+  .aktivitas { list-style:none; margin:0; padding:0; }
+  .aktivitas li { display:flex; gap:12px; padding:9px 0; border-bottom:1px dashed var(--garis); font-size:13px; }
+  .aktivitas li:last-child { border-bottom:0; }
+  .aktivitas .bulat { flex:none; width:34px; height:34px; border-radius:50%; background:#eef1fe; display:grid; place-items:center; }
+  .aktivitas .judul-akt { font-weight:600; }
+  .aktivitas .isi-akt { overflow-wrap:anywhere; color:#5b6573; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; }
+  .aktivitas .waktu { color:#98a1b2; font-size:11px; }
+  tr.tak-cocok { display:none !important; }
+  .gulir-x { overflow-x:auto; } .tabel-daftar { min-width:720px; }
+  .atas .cari input { padding:8px 14px 8px 38px !important; }
+  .atas .cari span { pointer-events:none; }
+  .pustaka p, .ref { overflow-wrap:anywhere; }
+  .isi-utama { min-width:0; overflow-x:clip; }
+  .atas .cari { min-width:200px; }
+  .atas .profil span { max-width:260px; overflow:hidden; text-overflow:ellipsis; }
+  .tirai { display:none; }
+  @media (max-width: 1100px) { .kpi { grid-template-columns:repeat(2, 1fr); } .baris-dasbor { grid-template-columns:1fr; } .atas .profil span { display:none; } }
+  @media (max-width: 860px) {
+    .samping { transform:translateX(-100%); } body.menu-buka .samping { transform:none; }
+    body.menu-buka .tirai { display:block; position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:25; }
+    .isi-utama { margin-left:0; } .tombol-menu { display:inline-block; } .atas .profil span { display:none; }
+    main { padding:16px; } .kpi { grid-template-columns:1fr; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>&#128218; Website Penelitian</h1>
-  <p>Upload penelitian terdahulu, ringkas, buat kesimpulan, daftar pustaka APA 7, dan matriks literatur. Ringkas tanpa AI (0 token): abstrak asli + data pustaka dari DOI.</p>
+<nav class="samping" id="samping">
+  <div class="merek"><div class="logo">&#128218;</div><div>Website Penelitian<small>Alat bantu SLR</small></div></div>
+  <div class="menu-grup">Ringkasan</div>
+  <a href="#dasbor" class="aktif"><span class="ik">&#127968;</span>Dashboard</a>
+  <div class="menu-grup">Koleksi artikel</div>
+  <a href="#upload"><span class="ik">&#11014;&#65039;</span>Upload PDF</a>
+  <a href="#daftar"><span class="ik">&#128196;</span>Daftar Penelitian<span class="lencana-menu abu">{{ daftar|length }}</span></a>
+  <a href="#kesimpulan"><span class="ik">&#128221;</span>Kesimpulan</a>
+  <a href="#pustaka"><span class="ik">&#128214;</span>Daftar Pustaka</a>
+  <a href="#matriks"><span class="ik">&#128202;</span>Matriks Literatur</a>
+  <div class="menu-grup">Systematic Review</div>
+  <a href="#protokol"><span class="ik">&#128203;</span>Protokol SLR</a>
+  <a href="#skrining"><span class="ik">&#128269;</span>Pencarian &amp; Skrining{% if jumlah_ja[''] %}<span class="lencana-menu">{{ jumlah_ja[''] }}</span>{% endif %}</a>
+  <a href="#prisma"><span class="ik">&#128200;</span>Diagram PRISMA<span class="lencana-menu hijau">{{ prisma.masuk }}</span></a>
+  <a href="#statistik"><span class="ik">&#128209;</span>Statistik Publikasi</a>
+  <div class="menu-grup">Pintasan</div>
+  <a href="#" onclick="return kirimPintas('{{ url_for('buka_excel') }}')"><span class="ik">&#128215;</span>Buka Excel</a>
+  <a href="#" onclick="return kirimPintas('{{ url_for('buka_folder') }}')"><span class="ik">&#128193;</span>Buka folder PDF Rapi</a>
+</nav>
+<div class="tirai" onclick="document.body.classList.remove('menu-buka')"></div>
+<div class="isi-utama">
+<header class="atas">
+  <button class="tombol-menu" type="button" onclick="document.body.classList.toggle('menu-buka')" aria-label="Menu">&#9776;</button>
+  <h1 id="judul-halaman">Dashboard</h1>
+  <div class="cari"><span>&#128269;</span><input type="text" id="cari-artikel" placeholder="Cari judul, penulis, jurnal, atau tahun..." oninput="cariArtikel(this.value)"></div>
+  <div class="profil"><span>{{ protokol.judul_slr[:48] if protokol.judul_slr else 'Proyek SLR' }}{% if protokol.judul_slr and protokol.judul_slr|length > 48 %}&hellip;{% endif %}</span><b>&#127891;</b></div>
 </header>
 <main>
 
 {% if pesan %}<div class="kartu galat">{{ pesan }}</div>{% endif %}
-{% if info %}<div class="kartu" style="background:#e6f4ea;border-color:#b7dfc3;color:#1e6b34">&#10004;&#65039; {{ info }}</div>{% endif %}
+{% if info %}<div class="kartu" style="background:#e6f4ea;color:#1e6b34">&#10004;&#65039; {{ info }}</div>{% endif %}
+
+<section id="dasbor" class="kartu-bagian" style="scroll-margin-top:70px">
+  <div class="kpi">
+    {% for k in dasbor.kpi %}
+    <a href="{{ k.ke }}" class="{{ k.warna }}">
+      <div class="atas-kpi"><div><div class="angka">{{ k.angka }}</div><div class="label">{{ k.label }}</div></div><div class="ikon">{{ k.ikon|safe }}</div></div>
+      <div class="kaki">&#128339; {{ k.kaki }} &middot; {{ dasbor.jam }}</div>
+    </a>
+    {% endfor %}
+  </div>
+  <div class="baris-dasbor">
+    <div class="kartu">
+      <h2>Tren publikasi per tahun</h2>
+      {% if dasbor.grafik %}
+      <div class="legenda"><span><i style="background:#4f6ef7"></i>PDF diupload</span><span><i style="background:#ff7a59"></i>Hasil pencarian database</span></div>
+      {{ dasbor.grafik }}
+      {% else %}<p class="kosong">Belum ada data tahun. Upload PDF atau cari di OpenAlex dulu.</p>{% endif %}
+    </div>
+    <div class="kartu">
+      <h2>Progres SLR</h2>
+      <div class="cincin">
+        <svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="#edf0f5" stroke-width="12"/>
+          <circle cx="60" cy="60" r="50" fill="none" stroke="url(#gradasi-cincin)" stroke-width="12" stroke-linecap="round"
+                  stroke-dasharray="{{ (dasbor.persen * 3.1416)|round(1) }} 314.16" transform="rotate(-90 60 60)"/>
+          <defs><linearGradient id="gradasi-cincin"><stop offset="0" stop-color="#ff7a59"/><stop offset="1" stop-color="#ffb36b"/></linearGradient></defs>
+          <text x="60" y="58" text-anchor="middle" font-size="24" font-weight="700" fill="#263040">{{ dasbor.persen }}%</text>
+          <text x="60" y="76" text-anchor="middle" font-size="9" fill="#7b8597">teks lengkap</text></svg>
+      </div>
+      <div class="cincin-teks">{{ dasbor.diputuskan }} dari {{ daftar|length }} PDF sudah diputuskan</div>
+      <div style="margin-top:14px;font-size:13px">Skrining judul/abstrak <span style="float:right">{{ dasbor.ja_selesai }}/{{ dasbor.ja_total }}</span></div>
+      <div class="bilah"><div style="width:{{ dasbor.persen_ja }}%"></div></div>
+      <a class="tombol-oranye" href="#prisma">&#128200; Lihat diagram PRISMA</a>
+    </div>
+  </div>
+  <div class="baris-dasbor">
+    <div class="kartu">
+      <h2>Artikel terbaru</h2>
+      {% if dasbor.terbaru %}
+      <table class="tabel-kecil"><thead><tr><th>Judul</th><th>Tahun</th><th>Status SLR</th></tr></thead><tbody>
+      {% for p in dasbor.terbaru %}{% set s = p.slr or '' %}
+        <tr><td><b>{{ (p.judul or p.file)|replace('&amp;', '&') }}</b><br><span class="catatan">{{ (p.jurnal or '')|replace('&amp;', '&') }}</span></td><td>{{ p.tahun or 't.t.' }}</td>
+            <td><span class="slr slr-{{ s or 'belum' }}">{{ status_slr[s] }}</span></td></tr>
+      {% endfor %}</tbody></table>
+      {% else %}<p class="kosong">Belum ada artikel.</p>{% endif %}
+    </div>
+    <div class="kartu">
+      <h2>Aktivitas terakhir</h2>
+      {% if dasbor.aktivitas %}
+      <ul class="aktivitas">{% for e in dasbor.aktivitas %}
+        <li><div class="bulat">{{ e.ikon|safe }}</div><div style="min-width:0"><div class="judul-akt">{{ e.judul }}</div><div class="isi-akt">{{ e.isi }}</div><div class="waktu">&#128339; {{ e.waktu }}</div></div></li>
+      {% endfor %}</ul>
+      {% else %}<p class="kosong">Belum ada aktivitas.</p>{% endif %}
+    </div>
+  </div>
+</section>
 {% if not claude_ada %}
 <div class="kartu galat">Claude Code tidak ditemukan di komputer ini. Upload dan Ringkas tetap bisa, hanya tombol "Buat Kesimpulan Keseluruhan" yang belum bisa dipakai. Pastikan perintah <b>claude --version</b> berjalan di PowerShell, lalu jalankan ulang website.</div>
 {% endif %}
 
-<div class="kartu">
+<div class="kartu" id="upload">
   <h2>1. Upload Penelitian (PDF)</h2>
   <form method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data">
     <label>File PDF (boleh pilih beberapa sekaligus)</label>
@@ -1071,7 +1227,7 @@ TEMPLATE = r"""
   </form>
 </div>
 
-<div class="kartu">
+<div class="kartu" id="daftar">
   <h2>2. Daftar Penelitian ({{ daftar|length }})</h2>
   {% if daftar %}
   <div class="ringkasan" style="padding:12px 16px;margin:0 0 14px">
@@ -1114,7 +1270,7 @@ TEMPLATE = r"""
     <button type="button" data-saring="keluar" onclick="saring(this)">Dikecualikan ({{ jumlah_slr['keluar'] }})</button>
     {% if semua_tema %}<select id="saring-tema" onchange="terapkanSaring()" style="width:auto"><option value="">Semua tema</option>{% for t in semua_tema %}<option value="{{ t }}">Tema: {{ t }}</option>{% endfor %}</select>{% endif %}
   </div>
-  <table class="tabel-daftar">
+  <div class="gulir-x"><table class="tabel-daftar">
     <colgroup><col style="width:62px"><col><col style="width:170px"><col style="width:62px"><col style="width:112px"><col style="width:128px"></colgroup>
     <thead><tr><th>#</th><th>Judul</th><th>Penulis</th><th>Tahun</th><th>Status</th><th>Aksi</th></tr></thead>
     <tbody>
@@ -1136,7 +1292,7 @@ TEMPLATE = r"""
           </form>
         </td>
       </tr>
-      <tr class="baris-p" data-slr="{{ p.slr or '' }}" data-tema="|{{ p.tema_list|join('|') }}|"><td></td><td colspan="5" style="border-bottom:2px solid var(--garis)">
+      <tr class="baris-p detail-p" data-induk="{{ p.id }}" data-slr="{{ p.slr or '' }}" data-tema="|{{ p.tema_list|join('|') }}|"><td></td><td colspan="5" style="border-bottom:2px solid var(--garis)">
         <div class="status" id="status-{{ p.id }}"></div>
         <details {% if buka == p.id %}open{% endif %}><summary><b>SLR: skrining &amp; ekstraksi data</b> &mdash; <span class="slr slr-{{ p.slr or 'belum' }}">{{ status_slr[p.slr or ''] }}</span>{% if p.slr == 'keluar' and p.alasan %} <span class="catatan">({{ p.alasan }})</span>{% endif %}</summary>
           <form method="post" action="{{ url_for('simpan_slr', pid=p.id) }}" class="ringkasan" style="padding:10px 16px 16px">
@@ -1184,13 +1340,13 @@ TEMPLATE = r"""
       </td></tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   <datalist id="daftar-alasan">{% for a in alasan_umum %}<option value="{{ a }}">{% endfor %}</datalist>
   <datalist id="daftar-tema">{% for t in semua_tema %}<option value="{{ t }}">{% endfor %}</datalist>
   {% endif %}
 </div>
 
-<div class="kartu">
+<div class="kartu" id="kesimpulan">
   <h2>3. Kesimpulan Keseluruhan</h2>
   <p class="catatan">Menggabungkan semua penelitian yang <b>sudah diringkas</b> ({{ jumlah_ringkas }} dari {{ daftar|length }}) menjadi sintesis: persamaan, perbedaan, research gap, dan saran. <b>&#9888;&#65039; Tombol ini memakai Claude (kuota/token langganan).</b></p>
   <button onclick="kesimpulan(this)" {% if jumlah_ringkas < 1 or not claude_ada %}disabled{% endif %}>Buat Kesimpulan Keseluruhan</button>
@@ -1201,7 +1357,7 @@ TEMPLATE = r"""
   {% endif %}
 </div>
 
-<div class="kartu">
+<div class="kartu" id="pustaka">
   <h2>4. Daftar Pustaka (APA 7)</h2>
   {% if not pustaka %}
     <p class="kosong">Belum ada penelitian.</p>
@@ -1220,7 +1376,7 @@ TEMPLATE = r"""
   {% endif %}
 </div>
 
-<div class="kartu">
+<div class="kartu" id="matriks">
   <h2>5. Matriks Literatur (Excel)</h2>
   <p class="catatan">Tabel perbandingan semua penelitian: penulis, tahun, judul, jurnal, tujuan, variabel, desain, sampel, alat ukur, analisis, hasil, keterbatasan, dan referensi APA. Penelitian yang belum diringkas hanya berisi data judul/penulis.</p>
   {% if daftar %}
@@ -1372,8 +1528,41 @@ TEMPLATE = r"""
 
 <p class="catatan">&#9888;&#65039; Abstrak dan data pustaka diambil otomatis; kesimpulan buatan AI juga wajib dicek ulang dengan PDF aslinya, terutama angka statistik, nama alat ukur, dan hasil, sebelum dipakai dalam tulisan ilmiah.</p>
 </main>
+</div>
 
 <script>
+function kirimPintas(url) {
+  const f = document.createElement("form"); f.method = "post"; f.action = url;
+  document.body.appendChild(f); f.submit(); return false;
+}
+function cariArtikel(q) {
+  q = q.trim().toLowerCase();
+  document.querySelectorAll("tr.baris-p:not(.detail-p)").forEach(tr => {
+    const detail = document.querySelector('tr.detail-p[data-induk="' + tr.id.replace("baris-", "") + '"]');
+    const teks = (tr.textContent + " " + (detail ? detail.textContent : "")).toLowerCase();
+    const sembunyi = !!q && !teks.includes(q);
+    tr.classList.toggle("tak-cocok", sembunyi);
+    if (detail) detail.classList.toggle("tak-cocok", sembunyi);
+  });
+  if (q && location.hash !== "#daftar") document.getElementById("daftar").scrollIntoView({behavior: "smooth"});
+}
+(function () {
+  const tautan = [...document.querySelectorAll(".samping a[href^='#']")].filter(a => a.getAttribute("href").length > 1);
+  const judul = document.getElementById("judul-halaman");
+  const bagian = tautan.map(a => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+  tautan.forEach(a => a.addEventListener("click", () => document.body.classList.remove("menu-buka")));
+  function tandai() {
+    let aktif = bagian[0];
+    for (const b of bagian) if (b.getBoundingClientRect().top < 120) aktif = b;
+    tautan.forEach(a => {
+      const cocok = a.getAttribute("href") === "#" + aktif.id;
+      a.classList.toggle("aktif", cocok);
+      if (cocok) judul.textContent = [...a.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim();
+    });
+  }
+  window.addEventListener("scroll", tandai, {passive: true}); tandai();
+})();
+
 async function kirim(url, tombol, statusId) {
   const status = document.getElementById(statusId);
   document.querySelectorAll("button").forEach(b => b.disabled = true);
@@ -1552,6 +1741,86 @@ function kesimpulan(tombol) { kirim("/kesimpulan", tombol, "status-kesimpulan");
 """
 
 
+def _waktu_pendek(t):
+    t = (t or "").replace("T", " ")
+    try:
+        return datetime.strptime(t[:16], "%Y-%m-%d %H:%M").strftime("%d %b %Y, %H:%M")
+    except ValueError:
+        return t[:16]
+
+
+def grafik_tren(db, rekaman):
+    """Grafik garis (SVG) jumlah artikel per tahun: PDF yang diupload vs hasil pencarian database."""
+    def hitung(daftar):
+        n = {}
+        for x in daftar:
+            m = re.search(r"(19|20)\d{2}", str(x.get("tahun") or ""))
+            if m:
+                n[int(m.group())] = n.get(int(m.group()), 0) + 1
+        return n
+    seri = [("PDF diupload", "#4f6ef7", hitung(db)),
+            ("Hasil pencarian", "#ff7a59", hitung([r for r in rekaman if r.get("keputusan") != "duplikat"]))]
+    tahun = sorted({t for _, _, n in seri for t in n})
+    if not tahun:
+        return ""
+    a, b = tahun[0], max(tahun[-1], tahun[0] + 1)
+    maks = max(max(n.values(), default=0) for _, _, n in seri) or 1
+    L, T, W, H = 34, 12, 610, 190
+    x = lambda th: L + (th - a) / (b - a) * W
+    y = lambda v: T + H - v / maks * H
+    o = [f'<svg viewBox="0 0 {L + W + 12} {T + H + 30}" class="grafik" role="img" aria-label="Tren publikasi per tahun">']
+    for i in range(5):
+        v = maks * i / 4
+        o.append(f'<line x1="{L}" x2="{L + W}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="grid"/>'
+                 f'<text x="{L - 6}" y="{y(v) + 4:.1f}" text-anchor="end">{v:.0f}</text>')
+    langkah = max(1, round((b - a) / 10))
+    for th in range(a, b + 1, langkah):
+        o.append(f'<text x="{x(th):.1f}" y="{T + H + 20}" text-anchor="middle">{th}</text>')
+    for nama, warna, n in seri:
+        if not n:
+            continue
+        titik = [(x(th), y(n.get(th, 0)), th, n.get(th, 0)) for th in range(a, b + 1)]
+        garis = " ".join(f"{px:.1f},{py:.1f}" for px, py, _, _ in titik)
+        o.append(f'<polygon points="{L},{T + H} {garis} {L + W},{T + H}" fill="{warna}" opacity=".10"/>')
+        o.append(f'<polyline points="{garis}" fill="none" stroke="{warna}" stroke-width="2.5" stroke-linejoin="round"/>')
+        for px, py, th, v in titik:
+            if v:
+                o.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.6" fill="#fff" stroke="{warna}" stroke-width="2">'
+                         f'<title>{nama} {th}: {v}</title></circle>')
+    o.append("</svg>")
+    return Markup("".join(o))
+
+
+def dasbor(db, rekaman, pr, riwayat):
+    tak_dup = [r for r in rekaman if r.get("keputusan") != "duplikat"]
+    lolos = sum(1 for r in rekaman if r.get("keputusan") == "lolos")
+    diputuskan = sum(1 for p in db if p.get("slr") in ("masuk", "keluar"))
+    ja_selesai = sum(1 for r in tak_dup if r.get("keputusan"))
+    kpi = [
+        {"warna": "biru", "ikon": "&#128196;", "angka": len(db), "label": "Artikel PDF",
+         "kaki": f"{sum(1 for p in db if p.get('ringkasan_html') or p.get('judul'))} sudah ada datanya", "ke": "#daftar"},
+        {"warna": "hijau", "ikon": "&#128269;", "angka": len(rekaman), "label": "Hasil pencarian",
+         "kaki": f"{lolos} lolos skrining judul/abstrak", "ke": "#skrining"},
+        {"warna": "merah", "ikon": "&#9203;", "angka": len(db) - diputuskan, "label": "Belum diputuskan",
+         "kaki": "perlu dibaca teks lengkapnya", "ke": "#daftar"},
+        {"warna": "tosca", "ikon": "&#9989;", "angka": pr["masuk"], "label": "Disertakan dalam SLR",
+         "kaki": f"{sum(1 for p in db if p.get('slr') == 'keluar')} dikecualikan", "ke": "#prisma"},
+    ]
+    persen = round(diputuskan / len(db) * 100) if db else 0
+    persen_ja = round(ja_selesai / len(tak_dup) * 100) if tak_dup else 0
+    terbaru = sorted(db, key=lambda p: p.get("diupload", ""), reverse=True)[:6]
+    aktivitas = [{"waktu": p.get("diupload", ""), "ikon": "&#128196;", "judul": "PDF diupload",
+                  "isi": bersih(p.get("judul")) or p.get("file", "")} for p in db]
+    aktivitas += [{"waktu": r.get("tanggal", ""), "ikon": "&#128269;", "judul": f"Pencarian {r.get('database', '')}",
+                   "isi": f"{r.get('hasil', 0)} hasil, {r.get('diimpor', 0)} diimpor"} for r in riwayat]
+    aktivitas = sorted(aktivitas, key=lambda e: e["waktu"].replace("T", " "), reverse=True)[:7]
+    for e in aktivitas:
+        e["waktu"] = _waktu_pendek(e["waktu"])
+    return {"kpi": kpi, "persen": persen, "persen_ja": persen_ja, "diputuskan": diputuskan,
+            "ja_selesai": ja_selesai, "ja_total": len(tak_dup), "terbaru": terbaru, "aktivitas": aktivitas,
+            "grafik": grafik_tren(db, rekaman), "jam": datetime.now().strftime("%H:%M")}
+
+
 @app.route("/")
 def beranda():
     db = muat_db()
@@ -1590,6 +1859,7 @@ def beranda():
         th_awal=(tahun_rentang + ["", ""])[0], th_akhir=(tahun_rentang[1:] + [""])[0],
         jumlah_ja={k: sum(1 for r in rekaman if (r.get("keputusan") or "") == k) for k in KEPUTUSAN_JA},
         sumber_ja=sorted({r.get("sumber", "") for r in rekaman}),
+        dasbor=dasbor(db, rekaman, hitung_prisma(db, muat_protokol()), muat_riwayat()),
     )
 
 
