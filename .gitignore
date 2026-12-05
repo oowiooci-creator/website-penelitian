@@ -11,3 +11,6 @@ data/teks/
 *.tmp
 __pycache__/
 ~$*
+
+# Data topik lama dari tombol "Hapus semua" (berisi PDF dan teks lengkap)
+Arsip Topik/

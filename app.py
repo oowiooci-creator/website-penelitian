@@ -42,6 +42,7 @@ KESIMPULAN_FILE = DATA / "kesimpulan.md"
 FOLDER_RAPI = BASE / "PDF Rapi"     # salinan PDF dengan nama: Penulis (Tahun) - Judul - Jurnal.pdf
 FOLDER_LOLOS = BASE / "PDF Lolos Skrining"        # salinan PDF berstatus Disertakan
 FOLDER_TIDAK = BASE / "PDF Tidak Lolos Skrining"  # salinan PDF berstatus Dikecualikan
+ARSIP = BASE / "Arsip Topik"      # data topik lama (tombol "Hapus semua") disimpan di sini
 EXCEL_DAFTAR = FOLDER_RAPI / "Daftar Penelitian.xlsx"   # diperbarui otomatis setiap data berubah
 status_excel = {"galat": ""}
 for d in (PAPERS, DATA, RINGKASAN, TEKS):
@@ -1401,6 +1402,7 @@ TEMPLATE = r"""
   <a href="#" onclick="return kirimPintas('{{ url_for('buka_folder') }}')"><span class="ik">&#128193;</span>Buka folder PDF Rapi</a>
   <a href="#" onclick="return kirimPintas('{{ url_for('buka_folder', f='lolos') }}')"><span class="ik">&#9989;</span>Folder PDF Lolos<span class="lencana-menu hijau">{{ jumlah_slr['masuk'] }}</span></a>
   <a href="#" onclick="return kirimPintas('{{ url_for('buka_folder', f='tidak') }}')"><span class="ik">&#10060;</span>Folder PDF Tidak Lolos<span class="lencana-menu">{{ jumlah_slr['keluar'] }}</span></a>
+  <a href="#topik-baru"><span class="ik">&#128465;&#65039;</span>Hapus semua / topik baru</a>
 </nav>
 <div class="tirai" onclick="document.body.classList.remove('menu-buka')"></div>
 <div class="isi-utama">
@@ -1851,6 +1853,27 @@ TEMPLATE = r"""
   {% else %}<p class="kosong">Belum ada penelitian.</p>{% endif %}
 </div>
 
+<div class="kartu" id="topik-baru" style="border:1px solid #f1c0c0">
+  <h2>Hapus semua &amp; mulai topik baru</h2>
+  <p class="catatan">Mengosongkan website untuk topik lain: semua PDF, ringkasan, matriks, data pencarian dan skrining,
+  Protokol SLR, kesimpulan, serta folder PDF Rapi/Lolos/Tidak Lolos <b>dipindahkan</b> ke folder
+  <b>Arsip Topik</b> di folder website. Tidak ada yang dihapus permanen, dan topik lama bisa dipulihkan dari daftar di bawah.
+  Tutup dulu file Excel atau PDF dari topik ini bila sedang dibuka.</p>
+  <button type="button" style="background:#c62828" onclick="hapusSemua(this)">&#128465;&#65039; Hapus semua &amp; mulai topik baru</button>
+  <div id="status-hapus" style="margin-top:8px;white-space:pre-line"></div>
+  {% if arsip %}
+  <h3 style="margin-top:18px">Arsip topik</h3>
+  <div class="tabel-gulir"><table>
+    <tr><th>Judul topik</th><th>Diarsipkan</th><th>PDF</th><th>Disertakan</th><th>Hasil pencarian</th><th></th></tr>
+    {% for a in arsip %}
+    <tr><td>{{ a.judul }}</td><td>{{ a.waktu or '' }}</td><td>{{ a.pdf if a.pdf is defined else '' }}</td>
+      <td>{{ a.disertakan if a.disertakan is defined else '' }}</td><td>{{ a.rekaman if a.rekaman is defined else '' }}</td>
+      <td><button type="button" data-nama="{{ a.nama }}" onclick="pulihkanArsip(this)">Pulihkan</button></td></tr>
+    {% endfor %}
+  </table></div>
+  {% endif %}
+</div>
+
 <p class="catatan">&#9888;&#65039; Abstrak dan data pustaka diambil otomatis; kesimpulan buatan AI juga wajib dicek ulang dengan PDF aslinya, terutama angka statistik, nama alat ukur, dan hasil, sebelum dipakai dalam tulisan ilmiah.</p>
 </main>
 </div>
@@ -2073,6 +2096,16 @@ async function cekSemua() {
   el.innerHTML = isi;
 }
 cekSemua();
+function hapusSemua(tombol) {
+  const k = prompt('Semua data topik ini (PDF, ringkasan, skrining, protokol, kesimpulan) akan dipindahkan ke folder "Arsip Topik" dan website menjadi kosong.\n\nKetik HAPUS untuk melanjutkan:');
+  if (k === null) return;
+  kirim("/hapus-semua", tombol, "status-hapus", new URLSearchParams({konfirmasi: k}));
+}
+function pulihkanArsip(tombol) {
+  const nama = tombol.dataset.nama;
+  if (!confirm('Pulihkan topik "' + nama + '"?\n\nTopik yang sedang aktif akan diarsipkan dulu, jadi tidak ada yang hilang.')) return;
+  kirim("/pulihkan-arsip", tombol, "status-hapus", new URLSearchParams({nama: nama}));
+}
 function kesimpulan(tombol) {
   const pilih = document.querySelector('input[name="cakupan-kesimpulan"]:checked');
   kirim("/kesimpulan", tombol, "status-kesimpulan", new URLSearchParams({cakupan: pilih ? pilih.value : ""}));
@@ -2229,6 +2262,132 @@ def dasbor(db, rekaman, pr, riwayat):
             "vote": vote_counting(db)}
 
 
+
+# ---------------- hapus semua / arsip topik ----------------
+INFO_ARSIP = "info-arsip.json"
+
+
+def folder_proyek():
+    """(nama di dalam arsip, folder asli) untuk semua data satu topik."""
+    return [("data", DATA), ("papers", PAPERS), (FOLDER_RAPI.name, FOLDER_RAPI),
+            (FOLDER_LOLOS.name, FOLDER_LOLOS), (FOLDER_TIDAK.name, FOLDER_TIDAK)]
+
+
+def kosong(p):
+    return p.is_dir() and all(kosong(x) for x in p.iterdir())
+
+
+def isi_proyek():
+    """Daftar (file/folder sumber, path relatif di arsip). Folder kosong dilewati."""
+    item = []
+    for nama, d in folder_proyek():
+        if d.exists():
+            item += [(f, Path(nama) / f.name) for f in d.iterdir() if not kosong(f)]
+    item += [(f, Path(f.name)) for f in BASE.glob("Diagram-PRISMA-2020.*")]
+    return item
+
+
+def pindahkan(item, dasar):
+    gagal = []
+    for src, rel in item:
+        dst = dasar / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.is_dir() and kosong(dst):
+            shutil.rmtree(dst)
+        try:
+            shutil.move(str(src), str(dst))
+        except OSError as ex:
+            gagal.append(f"{rel}: {ex.strerror or ex}")
+    return gagal
+
+
+def siapkan_folder():
+    for d in (PAPERS, DATA, RINGKASAN, TEKS):
+        d.mkdir(parents=True, exist_ok=True)
+
+
+def arsipkan_topik():
+    """Memindahkan seluruh data topik aktif ke 'Arsip Topik/<waktu> - <judul>'. Tidak ada yang dihapus permanen."""
+    item = isi_proyek()
+    if not item:
+        return None, []
+    db, prot = muat_db(), muat_protokol()
+    judul = prot.get("judul_slr") or "Tanpa judul"
+    nama = f"{datetime.now():%Y-%m-%d %H%M%S} - " + (re.sub(r'[\\/:*?"<>|.]+', "", judul)[:60].strip() or "Tanpa judul")
+    tujuan = ARSIP / nama
+    tujuan.mkdir(parents=True)
+    (tujuan / INFO_ARSIP).write_text(json.dumps({
+        "judul": judul, "waktu": f"{datetime.now():%d-%m-%Y %H:%M}", "pdf": len(db),
+        "disertakan": sum(1 for p in db if p.get("slr") == "masuk"),
+        "rekaman": len(muat_rekaman())}, ensure_ascii=False, indent=2), encoding="utf-8")
+    gagal = pindahkan(item, tujuan)
+    siapkan_folder()
+    return nama, gagal
+
+
+def daftar_arsip():
+    hasil = []
+    if ARSIP.exists():
+        for d in sorted(ARSIP.iterdir(), reverse=True):
+            if d.is_dir():
+                try:
+                    info = json.loads((d / INFO_ARSIP).read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    info = {"judul": d.name}
+                hasil.append({"nama": d.name, **info})
+    return hasil
+
+
+def pulihkan_topik(nama):
+    sumber = ARSIP / nama
+    if nama not in {a["nama"] for a in daftar_arsip()}:
+        return ["Arsip tidak ditemukan."]
+    _, gagal = arsipkan_topik()          # topik yang sedang aktif diarsipkan dulu
+    if gagal:
+        return gagal
+    peta = {n: d for n, d in folder_proyek()}
+    item = []
+    for f in sumber.iterdir():
+        if f.name == INFO_ARSIP:
+            continue
+        if f.is_dir() and f.name in peta:
+            item += [(x, peta[f.name].relative_to(BASE) / x.name) for x in f.iterdir()]
+        else:
+            item.append((f, Path(f.name)))
+    gagal = pindahkan(item, BASE)
+    if not gagal:
+        shutil.rmtree(sumber, ignore_errors=True)
+    siapkan_folder()
+    return gagal
+
+
+@app.route("/hapus-semua", methods=["POST"])
+def hapus_semua():
+    if (request.form.get("konfirmasi") or "").strip().upper() != "HAPUS":
+        return jsonify(ok=False, galat="Dibatalkan: ketik HAPUS (huruf besar) untuk konfirmasi.")
+    if massal["jalan"]:
+        return jsonify(ok=False, galat="Ringkasan massal sedang berjalan. Klik Stop dulu, lalu coba lagi.")
+    with lock:
+        nama, gagal = arsipkan_topik()
+    if nama is None:
+        return jsonify(ok=False, galat="Website sudah kosong, tidak ada yang perlu dihapus.")
+    if gagal:
+        return jsonify(ok=False, galat="Sebagian file belum bisa dipindahkan karena sedang dibuka (mis. di Excel atau "
+                                       "pembaca PDF). Tutup file berikut, lalu klik tombol ini lagi:\n" + "\n".join(gagal[:15]))
+    return jsonify(ok=True)
+
+
+@app.route("/pulihkan-arsip", methods=["POST"])
+def pulihkan_arsip():
+    if massal["jalan"]:
+        return jsonify(ok=False, galat="Ringkasan massal sedang berjalan. Klik Stop dulu, lalu coba lagi.")
+    with lock:
+        gagal = pulihkan_topik(request.form.get("nama") or "")
+    if gagal:
+        return jsonify(ok=False, galat="Pemulihan belum selesai:\n" + "\n".join(gagal[:15]))
+    return jsonify(ok=True)
+
+
 @app.route("/")
 def beranda():
     db = muat_db()
@@ -2272,6 +2431,7 @@ def beranda():
         jumlah_ja={k: sum(1 for r in rekaman if (r.get("keputusan") or "") == k) for k in KEPUTUSAN_JA},
         sumber_ja=sorted({r.get("sumber", "") for r in rekaman}),
         dasbor=dasbor(db, rekaman, hitung_prisma(db, muat_protokol()), muat_riwayat()),
+        arsip=daftar_arsip(),
     )
 
 
